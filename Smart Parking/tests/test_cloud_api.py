@@ -199,6 +199,32 @@ class CloudAPITests(unittest.TestCase):
         self.assertIn("recent_observations", st)
         self.assertIn("recent_ir_events", st)
 
+    def test_rois_get_and_post(self) -> None:
+        from api_server import state
+        prev_rois = state.rois
+        prev_roi_path = state.cfg["paths"]["roi_file"]
+        try:
+            state.cfg["paths"]["roi_file"] = Path(self._tmp_dir.name) / "rois_test.json"
+            payload = {
+                "camera_id": "CAM_01",
+                "image_size": [640, 480],
+                "slots": {
+                    "A01": {"x": 10, "y": 10, "w": 50, "h": 80},
+                    "A02": {"x": 70, "y": 10, "w": 50, "h": 80},
+                },
+            }
+            r_post = self.client.post("/rois", json=payload)
+            self.assertEqual(r_post.status_code, 200)
+            self.assertTrue(r_post.json()["updated"])
+            self.assertEqual(r_post.json()["slots"], ["A01", "A02"])
+
+            r_get = self.client.get("/rois")
+            self.assertEqual(r_get.status_code, 200)
+            self.assertEqual(r_get.json()["image_size"], [640, 480])
+        finally:
+            state.rois = prev_rois
+            state.cfg["paths"]["roi_file"] = prev_roi_path
+
 
 if __name__ == "__main__":
     unittest.main()

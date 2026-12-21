@@ -19,6 +19,9 @@ Smart Parking/
 ├── .env.example                 # Template environment variables (Supabase & model)
 ├── PLAN.md                      # Arsitektur, skema data, roadmap, & 10 skenario uji
 ├── LAPORAN_PROGRESS.md          # Laporan progres & hasil perbandingan 5 model Cloud AI
+├── DEPLOY_HF_SPACES.md          # Panduan deploy gratis ke Hugging Face Spaces (Docker)
+├── Dockerfile                   # Container produksi (FastAPI + PyTorch CPU + Dashboard)
+├── requirements-deploy.txt      # Dependensi headless ringan untuk container deploy
 ├── sql/
 │   └── supabase_schema.sql      # Skema tabel PostgreSQL Supabase (3 tabel utama)
 ├── src/
@@ -121,6 +124,8 @@ pip install -r requirements.txt
 | `GET` | `/camera/latest.jpg` | Frame terbaru hasil inferensi lengkap dengan kotak ROI |
 | `GET` | `/health` | Status checkpoint model, device (`cuda`/`cpu`), ROI, & status konfigurasi Supabase |
 | `GET` | `/supabase/check` | Cek konektivitas langsung & keberadaan 3 tabel di Supabase PostgreSQL |
+| `GET` | `/rois` | Ambil koordinat ROI aktif yang sedang dipakai server |
+| `POST` | `/rois` | Perbarui koordinat ROI di server cloud tanpa rebuild (via `src/push_rois.py`) |
 | `POST` | `/predict/slot` | Klasifikasi 1 crop slot parkir (`EMPTY`/`OCCUPIED` + `confidence`) |
 | `POST` | `/predict/frame` | Potong seluruh ROI dari 1 frame penuh, batch inference, & simpan ke Supabase |
 | `GET` | `/observations/latest` | Ambil hasil observasi terakhir per `camera_id` (dipoll oleh ESP32 Main Board) |
@@ -191,13 +196,27 @@ Perintah di atas otomatis melatih `DecisionTreeClassifier`, menyimpan metrik & a
 
 ---
 
-## 5. Firmware (STM32 Blue Pill, ESP32-CAM, & ESP32 FreeRTOS)
+## 5. Deploy Gratis ke Cloud (Hugging Face Spaces)
+
+Untuk demo publik melalui internet (16 GB RAM gratis tanpa kartu kredit), ikuti panduan lengkap di [DEPLOY_HF_SPACES.md](DEPLOY_HF_SPACES.md):
+
+```powershell
+# Bangun paket deploy ramping (~6 MB) di dist/hf_space/
+.\.venv\Scripts\python.exe src/prepare_hf_bundle.py --include-rois
+
+# Setelah Space aktif, sinkronkan kalibrasi ROI terbaru kapan saja tanpa rebuild:
+.\.venv\Scripts\python.exe src/push_rois.py --api https://<USERNAME>-<SPACE_NAME>.hf.space
+```
+
+---
+
+## 6. Firmware (STM32 Blue Pill, ESP32-CAM, & ESP32 FreeRTOS)
 
 Panduan wiring pinout, protokol UART NDJSON, dan perintah PlatformIO lengkap tersedia di [firmware/README.md](firmware/README.md).
 
 ---
 
-## 6. Pengujian Otomatis (Python + C++ Host)
+## 7. Pengujian Otomatis (Python + C++ Host)
 
 ```powershell
 # 1. Unit test Cloud AI API & 10 skenario Edge AI (Python)

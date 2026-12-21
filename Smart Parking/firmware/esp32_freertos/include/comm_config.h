@@ -16,7 +16,7 @@
 #define WIFI_SSID                  "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD              "YOUR_WIFI_PASSWORD"
 
-// Server FastAPI Cloud AI (src/api_server.py)
+// Server FastAPI Cloud AI (bisa lokal http://192.168.x.x:8000 atau cloud https://<space>.hf.space)
 #define CLOUD_API_BASE_URL         "http://192.168.1.100:8000"
 #define DEVICE_ID                  "ESP32_MAIN_01"
 #define CAMERA_ID                  "CAM_01"
@@ -28,10 +28,10 @@
 #define STM32_UART_BAUD            115200UL
 #define STM32_HEARTBEAT_TIMEOUT_MS 20000UL
 
-// Parameter filter IR & timeout HTTP (selaras dengan EdgeConfig di src/edge_common.py)
+// Parameter filter IR & timeout HTTP/HTTPS (selaras dengan EdgeConfig di src/edge_common.py)
 #define IR_DEBOUNCE_MS             2000UL
 #define IR_WINDOW_MS               30000UL
-#define CLOUD_HTTP_TIMEOUT_MS      3000UL
+#define CLOUD_HTTP_TIMEOUT_MS      6000UL
 
 // Sinkronisasi waktu UTC NTP untuk melengkapi timestamp event IR dari STM32
 #define NTP_SERVER_1               "pool.ntp.org"

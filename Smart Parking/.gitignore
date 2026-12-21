@@ -25,7 +25,8 @@ data/dataset_hybrid/
 # Checkpoint epoch terakhir (simpan best.pt saja agar ukuran repo tetap ringkas)
 experiments/**/last.pt
 
-# Build artifacts firmware (PlatformIO / Arduino / C++ host tests)
+# Build artifacts firmware & paket deploy sementara
+dist/
 firmware/**/.pio/
 firmware/**/build/
 firmware/**/*.o

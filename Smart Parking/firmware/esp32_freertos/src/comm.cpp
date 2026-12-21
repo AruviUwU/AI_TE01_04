@@ -7,6 +7,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <time.h>
@@ -39,6 +40,17 @@ static int cariIndeksSlot(const char *slot_id) {
         if (strcmp(kSlotIds[i], slot_id) == 0) return i;
     }
     return -1;
+}
+
+static bool mulaiHttp(HTTPClient &http, WiFiClientSecure &secureClient, const String &url) {
+    http.setTimeout(CLOUD_HTTP_TIMEOUT_MS);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    if (url.startsWith("https://")) {
+        // Prototipe demo: lewati validasi CA untuk kompatibilitas TLS cloud (HF Spaces).
+        secureClient.setInsecure();
+        return http.begin(secureClient, url);
+    }
+    return http.begin(url);
 }
 
 static void isiTimestampUtc(char *buf, size_t buf_size) {
@@ -249,9 +261,9 @@ bool commBacaKameraFrame(CameraFrame_t &frame) {
         if (WiFi.status() != WL_CONNECTED) return false;
 
         HTTPClient http;
-        http.setTimeout(CLOUD_HTTP_TIMEOUT_MS);
+        WiFiClientSecure secureClient;
         String url = String(CLOUD_API_BASE_URL) + "/observations/latest?camera_id=" + CAMERA_ID;
-        if (!http.begin(url)) return false;
+        if (!mulaiHttp(http, secureClient, url)) return false;
 
         int code = http.GET();
         if (code != 200) {
@@ -333,9 +345,9 @@ static void kirimEventIrKeCloud(const IrEvent &ev) {
     if (len == 0) return;
 
     HTTPClient http;
-    http.setTimeout(CLOUD_HTTP_TIMEOUT_MS);
+    WiFiClientSecure secureClient;
     String url = String(CLOUD_API_BASE_URL) + "/events/ir";
-    if (http.begin(url)) {
+    if (mulaiHttp(http, secureClient, url)) {
         http.addHeader("Content-Type", "application/json");
         int code = http.POST((uint8_t *)jsonBody, len);
         if (code != 200) {
@@ -386,9 +398,9 @@ void commCloudSync(const ParkingState_t &s, bool emergency) {
         serializeJson(doc, body);
 
         HTTPClient http;
-        http.setTimeout(CLOUD_HTTP_TIMEOUT_MS);
+        WiFiClientSecure secureClient;
         String url = String(CLOUD_API_BASE_URL) + "/telemetry/edge";
-        if (http.begin(url)) {
+        if (mulaiHttp(http, secureClient, url)) {
             http.addHeader("Content-Type", "application/json");
             int code = http.POST(body);
             if (code != 200) {

@@ -26,7 +26,7 @@ if str(SRC_DIR) not in sys.path:
 
 from cloud_inference import ParkingSlotClassifier
 from collect import fetch_jpeg
-from common import load_config, read_rois
+from common import load_config, read_rois, write_rois
 from ir_processor import IRProcessor
 from supabase_store import SupabaseStore
 
@@ -66,6 +66,20 @@ class EdgeTelemetryPayload(BaseModel):
     ir_entry_event: int = 0
     ir_exit_event: int = 0
     slots: list[EdgeSlotTelemetry] = []
+
+
+class SlotBox(BaseModel):
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class RoisPayload(BaseModel):
+    camera_id: str = "CAM_01"
+    image_size: list[int]
+    calibrated_at: str | None = None
+    slots: dict[str, SlotBox]
 
 
 class AppState:
@@ -129,7 +143,14 @@ def _init_state() -> None:
     state.cfg = cfg
     state.classifier = ParkingSlotClassifier(ckpt_path) if ckpt_path.is_file() else None
     roi_path = cfg["paths"]["roi_file"]
-    state.rois = read_rois(roi_path) if roi_path.is_file() else None
+    rois_env = os.getenv("SMARTPARKING_ROIS_JSON", "").strip()
+    if rois_env:
+        try:
+            state.rois = json.loads(rois_env)
+        except json.JSONDecodeError:
+            state.rois = read_rois(roi_path) if roi_path.is_file() else None
+    else:
+        state.rois = read_rois(roi_path) if roi_path.is_file() else None
     state.store = SupabaseStore()
     state.ir = IRProcessor()
     state.latest_observations = {}
@@ -165,6 +186,37 @@ def health():
 @app.get("/supabase/check")
 def check_supabase():
     return state.store.check_connection()
+
+
+@app.get("/rois")
+def get_rois():
+    if state.rois is None:
+        raise HTTPException(status_code=404, detail="ROI belum tersedia di server.")
+    return state.rois
+
+
+@app.post("/rois")
+def update_rois(payload: RoisPayload):
+    """Perbarui koordinat ROI aktif di server cloud tanpa perlu rebuild/redeploy."""
+    if not payload.slots:
+        raise HTTPException(status_code=400, detail="Daftar slots tidak boleh kosong.")
+    data = payload.model_dump()
+    if not data.get("calibrated_at"):
+        data["calibrated_at"] = datetime.now(timezone.utc).isoformat()
+    state.rois = data
+    roi_path = state.cfg["paths"]["roi_file"]
+    saved_to_disk = False
+    try:
+        write_rois(roi_path, data)
+        saved_to_disk = True
+    except OSError:
+        saved_to_disk = False
+    return {
+        "updated": True,
+        "saved_to_disk": saved_to_disk,
+        "camera_id": data["camera_id"],
+        "slots": list(data["slots"].keys()),
+    }
 
 
 @app.post("/predict/slot")

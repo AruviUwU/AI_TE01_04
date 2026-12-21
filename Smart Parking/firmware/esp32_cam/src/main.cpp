@@ -8,6 +8,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
 #include <string.h>
@@ -125,8 +126,18 @@ static void push_frame_to_cloud() {
         memcpy(payload + head.length() + fb->len, tail.c_str(), tail.length());
 
         HTTPClient http;
-        http.setTimeout(8000);
-        if (http.begin(CLOUD_FRAME_ENDPOINT)) {
+        WiFiClientSecure secureClient;
+        http.setTimeout(10000);
+        http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+        String endpoint = String(CLOUD_FRAME_ENDPOINT);
+        bool started = false;
+        if (endpoint.startsWith("https://")) {
+            secureClient.setInsecure();
+            started = http.begin(secureClient, endpoint);
+        } else {
+            started = http.begin(endpoint);
+        }
+        if (started) {
             http.addHeader("Content-Type", "multipart/form-data; boundary=" + boundary);
             int code = http.POST(payload, total_len);
             Serial.printf("[ESP32-CAM] POST %s -> HTTP %d\n", CLOUD_FRAME_ENDPOINT, code);
