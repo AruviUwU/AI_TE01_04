@@ -19,7 +19,9 @@ Smart Parking/
 ├── .env.example                 # Template environment variables (Supabase & model)
 ├── PLAN.md                      # Arsitektur, skema data, roadmap, & 10 skenario uji
 ├── LAPORAN_PROGRESS.md          # Laporan progres & hasil perbandingan 5 model Cloud AI
-├── DEPLOY_HF_SPACES.md          # Panduan deploy gratis ke Hugging Face Spaces (Docker)
+├── DEPLOY_CLOUDFLARE.md         # Panduan deploy publik gratis via Cloudflare Tunnel
+├── start_demo_tunnel.ps1        # Skrip 1-klik: jalankan FastAPI + Cloudflare HTTPS Tunnel
+├── DEPLOY_HF_SPACES.md          # Alternatif panduan deploy container Docker (HF Spaces)
 ├── Dockerfile                   # Container produksi (FastAPI + PyTorch CPU + Dashboard)
 ├── requirements-deploy.txt      # Dependensi headless ringan untuk container deploy
 ├── sql/
@@ -196,17 +198,16 @@ Perintah di atas otomatis melatih `DecisionTreeClassifier`, menyimpan metrik & a
 
 ---
 
-## 5. Deploy Gratis ke Cloud (Hugging Face Spaces)
+## 5. Deploy Publik Gratis (Cloudflare Tunnel)
 
-Untuk demo publik melalui internet (16 GB RAM gratis tanpa kartu kredit), ikuti panduan lengkap di [DEPLOY_HF_SPACES.md](DEPLOY_HF_SPACES.md):
+Cara paling cepat dan 100% gratis tanpa kartu kredit untuk demo publik (lengkap HTTPS `https://xxxx.trycloudflare.com/dashboard` sambil tetap terhubung ke ESP32-CAM lokal & Supabase) tersedia di [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md):
 
 ```powershell
-# Bangun paket deploy ramping (~6 MB) di dist/hf_space/
-.\.venv\Scripts\python.exe src/prepare_hf_bundle.py --include-rois
-
-# Setelah Space aktif, sinkronkan kalibrasi ROI terbaru kapan saja tanpa rebuild:
-.\.venv\Scripts\python.exe src/push_rois.py --api https://<USERNAME>-<SPACE_NAME>.hf.space
+# Menjalankan FastAPI + Cloudflare Quick Tunnel dalam 1 perintah:
+.\start_demo_tunnel.ps1
 ```
+
+*(Alternatif container Docker juga tersedia di [Dockerfile](Dockerfile) dan [DEPLOY_HF_SPACES.md](DEPLOY_HF_SPACES.md).)*
 
 ---
 
