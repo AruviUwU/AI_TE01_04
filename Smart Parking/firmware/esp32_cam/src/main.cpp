@@ -10,6 +10,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
+#include <string.h>
 #include "esp_camera.h"
 #include "config.h"
 
@@ -18,6 +19,7 @@ static uint32_t g_last_push_ms = 0;
 
 static bool init_camera() {
     camera_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
     cfg.ledc_channel = LEDC_CHANNEL_0;
     cfg.ledc_timer = LEDC_TIMER_0;
     cfg.pin_d0 = Y2_GPIO_NUM;
@@ -44,11 +46,13 @@ static bool init_camera() {
         cfg.frame_size = FRAMESIZE_VGA;
         cfg.jpeg_quality = 12;
         cfg.fb_count = 2;
+        cfg.fb_location = CAMERA_FB_IN_PSRAM;
         cfg.grab_mode = CAMERA_GRAB_LATEST;
     } else {
         cfg.frame_size = FRAMESIZE_VGA;
         cfg.jpeg_quality = 15;
         cfg.fb_count = 1;
+        cfg.fb_location = CAMERA_FB_IN_DRAM;
         cfg.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
     }
 

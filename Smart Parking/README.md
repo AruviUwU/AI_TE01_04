@@ -33,19 +33,24 @@ Smart Parking/
 │   ├── compare_models.py        # Perbandingan metrik, latency, ukuran, & grafik 5 model
 │   ├── cloud_inference.py       # Engine inferensi checkpoint PyTorch (crop & full frame)
 │   ├── api_server.py            # Server FastAPI Cloud AI (/health, /predict/*, /events/ir)
-│   ├── supabase_store.py        # Klien REST Supabase PostgreSQL + pengecekan koneksi
+│   ├── supabase_store.py        # Klien REST Supabase PostgreSQL + riwayat & cek koneksi
 │   ├── verify_live_api.py       # Skrip verifikasi end-to-end live FastAPI + Supabase
+│   ├── live_cam_demo.py         # Live viewer OpenCV (ESP32-CAM -> FastAPI -> Supabase)
+│   ├── log_edge_dataset.py      # Helper logger dataset Edge AI Phase 6 (CSV ground truth)
 │   ├── ir_processor.py          # Debounce (2s) & sliding window (30s) event IR
 │   ├── edge_common.py           # Skema fitur, encoding, & EdgeConfig
 │   ├── edge_runtime.py          # Runtime validator Edge AI Python (mirror C/C++)
 │   ├── train_edge_tree.py       # Training DecisionTreeClassifier Edge AI
 │   └── export_edge_cpp.py       # Ekspor Decision Tree ke header C/C++ ESP32
+├── web/
+│   └── dashboard.html           # Dashboard web monitoring realtime (GET / atau /dashboard)
 ├── firmware/
 │   ├── README.md                # Wiring pinout, protokol UART, & panduan PlatformIO
 │   ├── common/uart_protocol.h   # Protokol NDJSON & IrWindowTracker (STM32/ESP32/Host)
 │   ├── esp32_edge_ai/           # Header C/C++ Edge AI (edge_decision_tree.h)
 │   ├── stm32_ir_node/           # Firmware STM32 Blue Pill (IR sensor + UART1 + gate)
-│   ├── esp32_cam/               # Firmware ESP32-CAM (/capture & opsional auto-push)
+│   ├── esp32_cam/               # Firmware ESP32-CAM (PlatformIO)
+│   ├── esp32_cam_arduino/       # Firmware ESP32-CAM siap buka di Arduino IDE
 │   ├── esp32_freertos/          # Firmware ESP32 Main Board (7 task FreeRTOS + Edge AI)
 │   └── tests/                   # Uji unit C++ native (g++) untuk firmware
 ├── experiments/                 # Checkpoint best.pt & metrik 5 model Cloud AI
@@ -110,12 +115,17 @@ pip install -r requirements.txt
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
+| `GET` | `/` atau `/dashboard` | Dashboard web monitoring realtime (kamera, peta slot, status IR, riwayat Supabase) |
+| `GET` | `/dashboard/state` | Snapshot JSON terpadu untuk dashboard web |
+| `POST` | `/capture/predict` | Tarik 1 frame langsung dari ESP32-CAM, inferensi ROI, & simpan ke Supabase |
+| `GET` | `/camera/latest.jpg` | Frame terbaru hasil inferensi lengkap dengan kotak ROI |
 | `GET` | `/health` | Status checkpoint model, device (`cuda`/`cpu`), ROI, & status konfigurasi Supabase |
 | `GET` | `/supabase/check` | Cek konektivitas langsung & keberadaan 3 tabel di Supabase PostgreSQL |
 | `POST` | `/predict/slot` | Klasifikasi 1 crop slot parkir (`EMPTY`/`OCCUPIED` + `confidence`) |
 | `POST` | `/predict/frame` | Potong seluruh ROI dari 1 frame penuh, batch inference, & simpan ke Supabase |
 | `GET` | `/observations/latest` | Ambil hasil observasi terakhir per `camera_id` (dipoll oleh ESP32 Main Board) |
 | `POST` | `/events/ir` | Terima event JSON sensor IR, jalankan debounce, & simpan log ke Supabase |
+| `GET` | `/events/ir/status` | Cek status jendela aktif IR (30 detik) & riwayat event IR terakhir |
 | `POST` | `/telemetry/edge` | Terima ringkasan keputusan Edge AI & status darurat dari ESP32 FreeRTOS |
 | `GET` | `/telemetry/latest` | Ambil telemetri Edge AI terakhir per `device_id` |
 
@@ -161,6 +171,12 @@ Hasil eksperimen publik saat ini (9.200 crop CNRPark-EXT): **MobileNetV3-Small**
 ---
 
 ## 4. Pipeline Edge AI (Decision Tree → C/C++)
+
+Untuk mengumpulkan dataset nyata Phase 6 (observasi Cloud AI + event IR + `ground_truth` aktual), gunakan helper logger:
+
+```powershell
+.\.venv\Scripts\python.exe src/log_edge_dataset.py --capture-first --out data/edge_ai_real.csv
+```
 
 Setelah data observasi Cloud AI + event IR + `ground_truth` aktual terkumpul sesuai skema [data/edge_ai_template.csv](data/edge_ai_template.csv):
 

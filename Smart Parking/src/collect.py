@@ -17,6 +17,7 @@ import shutil
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,9 +30,22 @@ from common import LABEL_FIELDS, load_config, parse_state, read_csv_rows
 MAX_CONSECUTIVE_FAILURES = 5
 
 
+def _is_lan_host(url: str) -> bool:
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    return (
+        host in {"127.0.0.1", "localhost", "::1"}
+        or host.startswith(("192.168.", "10.", "172."))
+    )
+
+
 def fetch_jpeg(url: str, timeout: float) -> tuple[bytes, int, int]:
     req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = (
+        urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        if _is_lan_host(url)
+        else urllib.request.build_opener()
+    )
+    with opener.open(req, timeout=timeout) as resp:
         data = resp.read()
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:

@@ -135,3 +135,86 @@ class SupabaseStore:
             "connected": all_ok,
             "tables": table_status,
         }
+
+    def fetch_recent_observations(self, limit: int = 12) -> list[dict]:
+        """Ambil riwayat observasi kamera terbaru beserta ringkasan slot dari Supabase."""
+        if not self.enabled:
+            return []
+        base = f"{self.url}/rest/v1"
+        try:
+            with httpx.Client(timeout=self.timeout_s) as client:
+                r = client.get(
+                    f"{base}/camera_observations",
+                    params={
+                        "select": "observation_id,camera_id,observed_at,model_name,inference_ms",
+                        "order": "observed_at.desc",
+                        "limit": str(limit),
+                    },
+                    headers=self._headers(),
+                )
+                r.raise_for_status()
+                obs_rows = r.json()
+                if not obs_rows:
+                    return []
+
+                # Ambil detail slot untuk observasi terbaru agar dashboard bisa menampilkan peta slot
+                latest_id = obs_rows[0]["observation_id"]
+                rs = client.get(
+                    f"{base}/slot_observations",
+                    params={
+                        "select": "slot_id,prediction,confidence",
+                        "observation_id": f"eq.{latest_id}",
+                        "order": "slot_id.asc",
+                    },
+                    headers=self._headers(),
+                )
+                rs.raise_for_status()
+                latest_slots = rs.json()
+
+            results = []
+            for idx, row in enumerate(obs_rows):
+                results.append({
+                    "observation_id": row["observation_id"],
+                    "camera_id": row["camera_id"],
+                    "timestamp": row["observed_at"],
+                    "model": row.get("model_name") or "",
+                    "inference_ms": row.get("inference_ms"),
+                    "slots": latest_slots if idx == 0 else [],
+                    "source": "supabase",
+                })
+            return results
+        except Exception:
+            return []
+
+    def fetch_recent_ir_events(self, limit: int = 15) -> list[dict]:
+        """Ambil riwayat event sensor IR terbaru dari Supabase."""
+        if not self.enabled:
+            return []
+        base = f"{self.url}/rest/v1"
+        try:
+            with httpx.Client(timeout=self.timeout_s) as client:
+                r = client.get(
+                    f"{base}/ir_events",
+                    params={
+                        "select": "event_id,event_type,sensor_id,event_timestamp,status,accepted",
+                        "order": "event_timestamp.desc",
+                        "limit": str(limit),
+                    },
+                    headers=self._headers(),
+                )
+                r.raise_for_status()
+                rows = r.json()
+            return [
+                {
+                    "event_id": row["event_id"],
+                    "event_type": row["event_type"],
+                    "sensor_id": row["sensor_id"],
+                    "timestamp": row["event_timestamp"],
+                    "status": row["status"],
+                    "accepted": row["accepted"],
+                    "source": "supabase",
+                }
+                for row in rows
+            ]
+        except Exception:
+            return []

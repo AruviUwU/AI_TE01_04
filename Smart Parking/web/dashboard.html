@@ -1,0 +1,1024 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Parking Monitor</title>
+  <style>
+    :root {
+      /* Soft charcoal-slate palette: gelap lembut tanpa hitam pekat (preferensi pengguna) */
+      --bg-canvas: #20242b;
+      --bg-panel: #272c35;
+      --bg-inset: #1b1f26;
+      --bg-hover: #2f3641;
+      --border: #38404d;
+      --border-strong: #4a5465;
+
+      --text-primary: #eef2f6;
+      --text-secondary: #b5bfc9;
+      --text-muted: #93a0ae;
+
+      /* Palet semantik parkir: 2 warna inti (kosong/terisi) + 1 aksen amber */
+      --empty-solid: #2bb673;
+      --empty-text: #7ce6b0;
+      --empty-bg: rgba(43, 182, 115, 0.14);
+      --empty-border: rgba(43, 182, 115, 0.45);
+
+      --occ-solid: #e05a4f;
+      --occ-text: #ff9f96;
+      --occ-bg: rgba(224, 90, 79, 0.14);
+      --occ-border: rgba(224, 90, 79, 0.45);
+
+      --accent-amber: #e5a93b;
+      --accent-amber-text: #f6ca73;
+      --accent-amber-bg: rgba(229, 169, 59, 0.14);
+      --accent-amber-border: rgba(229, 169, 59, 0.48);
+
+      --radius-panel: 10px;
+      --radius-control: 6px;
+      --focus-ring: 0 0 0 2px #20242b, 0 0 0 4px #e5a93b;
+      --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button:focus-visible,
+    [tabindex]:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+
+    .topbar {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .brand-meta {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border);
+      background: var(--bg-inset);
+      color: var(--text-secondary);
+    }
+
+    .status-chip.ok {
+      color: var(--empty-text);
+      border-color: var(--empty-border);
+      background: var(--empty-bg);
+    }
+
+    .status-chip.warn {
+      color: var(--accent-amber-text);
+      border-color: var(--accent-amber-border);
+      background: var(--accent-amber-bg);
+    }
+
+    .status-chip.err {
+      color: var(--occ-text);
+      border-color: var(--occ-border);
+      background: var(--occ-bg);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-inset);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: #606c80;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent-amber);
+      border-color: var(--accent-amber);
+      color: #181b20;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #efb84f;
+      border-color: #efb84f;
+    }
+
+    .btn-toggle[aria-pressed="true"] {
+      border-color: var(--empty-border);
+      background: var(--empty-bg);
+      color: var(--empty-text);
+    }
+
+    .shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 24px 36px;
+    }
+
+    .alert-bar {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--occ-border);
+      background: var(--occ-bg);
+      color: var(--occ-text);
+      font-size: 0.9rem;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .alert-bar.visible {
+      display: flex;
+    }
+
+    .alert-bar.info {
+      border-color: var(--accent-amber-border);
+      background: var(--accent-amber-bg);
+      color: var(--accent-amber-text);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      padding: 18px 20px;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .panel-sub {
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Frame kamera ESP32-CAM */
+    .camera-stage {
+      position: relative;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .camera-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    .camera-stage img.loaded {
+      display: block;
+    }
+
+    .camera-empty {
+      padding: 24px;
+      text-align: center;
+      max-width: 380px;
+    }
+
+    .camera-empty h3 {
+      margin: 0 0 6px;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+
+    .camera-empty p {
+      margin: 0 0 14px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    /* Motif identik Smart Parking: peta petak parkir (stall markings) */
+    .bay-section {
+      margin-top: 18px;
+    }
+
+    .bay-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 10px;
+    }
+
+    .bay-stall {
+      position: relative;
+      background: var(--bg-inset);
+      border: 2px solid var(--border);
+      border-top-width: 4px;
+      border-radius: 6px;
+      padding: 12px 10px;
+      text-align: left;
+      color: var(--text-primary);
+      cursor: pointer;
+      min-height: 92px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font: inherit;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .bay-stall:hover {
+      background: var(--bg-hover);
+    }
+
+    .bay-stall.empty {
+      border-color: var(--empty-border);
+      border-top-color: var(--empty-solid);
+    }
+
+    .bay-stall.occupied {
+      border-color: var(--occ-border);
+      border-top-color: var(--occ-solid);
+    }
+
+    .bay-stall.uncertain {
+      border-color: var(--accent-amber-border);
+      border-top-color: var(--accent-amber);
+    }
+
+    .bay-stall.selected {
+      box-shadow: 0 0 0 2px var(--text-primary);
+    }
+
+    .bay-id {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bay-state {
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .bay-stall.empty .bay-state { color: var(--empty-text); }
+    .bay-stall.occupied .bay-state { color: var(--occ-text); }
+    .bay-stall.uncertain .bay-state { color: var(--accent-amber-text); }
+
+    .bay-conf {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      margin-top: 6px;
+    }
+
+    .slot-detail {
+      margin-top: 12px;
+      padding: 12px 14px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      justify-content: space-between;
+    }
+
+    .slot-detail strong {
+      color: var(--text-primary);
+    }
+
+    /* Kolom kanan: komposisi bervariasi sesuai data nyata */
+    .side-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .occupancy-hero {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .occupancy-figure {
+      font-size: 2.15rem;
+      font-weight: 700;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .occupancy-caption {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .kv-list {
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .kv-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.875rem;
+    }
+
+    .kv-label {
+      color: var(--text-secondary);
+    }
+
+    .kv-value {
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
+    }
+
+    .ir-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .ir-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      padding: 10px 12px;
+    }
+
+    .ir-box.active {
+      border-color: var(--accent-amber-border);
+      background: var(--accent-amber-bg);
+    }
+
+    .ir-box-label {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .ir-box-val {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text-primary);
+    }
+
+    .ir-box.active .ir-box-val {
+      color: var(--accent-amber-text);
+    }
+
+    .ir-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ir-actions .btn {
+      flex: 1 1 140px;
+    }
+
+    /* Tabs riwayat nyata */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+    }
+
+    .tab-btn {
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      background: var(--bg-hover);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--text-primary);
+      background: var(--bg-inset);
+      border-color: var(--border-strong);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.825rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      padding: 8px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    td {
+      color: var(--text-primary);
+    }
+
+    .empty-msg {
+      padding: 18px 12px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      background: var(--bg-inset);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-control);
+    }
+
+    @media (max-width: 960px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .topbar, .shell {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <h1 class="brand-title">Smart Parking Monitor</h1>
+      <span class="brand-meta" id="cameraMeta">Memuat status server...</span>
+      <span class="status-chip" id="apiChip"><span class="dot"></span><span id="apiChipText">Menghubungkan</span></span>
+      <span class="status-chip" id="sbChip"><span class="dot"></span><span id="sbChipText">Supabase: cek...</span></span>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="btnCapture">Ambil Frame ESP32-CAM</button>
+      <button type="button" class="btn btn-toggle" id="btnAuto" aria-pressed="false">Auto Refresh 3 dtk: Mati</button>
+      <button type="button" class="btn" id="btnRefresh">Muat Ulang</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="alert-bar" id="alertBar" role="status" aria-live="polite">
+      <span id="alertText"></span>
+      <button type="button" class="btn" id="btnDismissAlert" style="min-height:36px;padding:0 10px;">Tutup</button>
+    </div>
+
+    <div class="workspace">
+      <section class="panel" aria-label="Kamera dan Peta Slot Parkir">
+        <div class="panel-head">
+          <h2 class="panel-title">Tangkapan Kamera &amp; Peta Slot</h2>
+          <span class="panel-sub" id="obsMeta">Belum ada observasi</span>
+        </div>
+
+        <div class="camera-stage" id="cameraStage">
+          <img id="cameraImg" alt="Frame terbaru ESP32-CAM dengan kotak ROI okupansi slot parkir">
+          <div class="camera-empty" id="cameraEmpty">
+            <h3>Belum ada frame di sesi server ini</h3>
+            <p>Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.</p>
+            <button type="button" class="btn btn-primary" id="btnCaptureEmpty">Ambil Frame Sekarang</button>
+          </div>
+        </div>
+
+        <div class="bay-section">
+          <div class="panel-head" style="margin-bottom:10px;">
+            <h2 class="panel-title">Status Petak Parkir</h2>
+            <span class="panel-sub">Klik petak untuk melihat detail validasi</span>
+          </div>
+          <div class="bay-grid" id="bayGrid" role="list"></div>
+          <div class="slot-detail" id="slotDetail">
+            <span>Pilih salah satu slot parkir di atas untuk melihat detail confidence Cloud AI dan status Edge AI.</span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-stack">
+        <section class="panel" aria-label="Ringkasan Okupansi dan Kesehatan Sistem">
+          <div class="occupancy-hero">
+            <div>
+              <div class="occupancy-figure" id="occFigure">-- / --</div>
+              <div class="occupancy-caption" id="occCaption">Menunggu data observasi</div>
+            </div>
+            <span class="status-chip" id="sysChip"><span class="dot"></span><span id="sysChipText">SISTEM: --</span></span>
+          </div>
+
+          <ul class="kv-list">
+            <li><span class="kv-label">Model Cloud AI</span><span class="kv-value" id="kvModel">--</span></li>
+            <li><span class="kv-label">Latensi Inferensi</span><span class="kv-value" id="kvLatency">--</span></li>
+            <li><span class="kv-label">Kalibrasi ROI</span><span class="kv-value" id="kvRoi">--</span></li>
+            <li><span class="kv-label">Telemetri ESP32 FreeRTOS</span><span class="kv-value" id="kvEdge">Menunggu koneksi ESP32</span></li>
+            <li><span class="kv-label">Status Gerbang</span><span class="kv-value" id="kvGate">--</span></li>
+          </ul>
+        </section>
+
+        <section class="panel" aria-label="Sensor IR dan Uji Debounce">
+          <div class="panel-head">
+            <h2 class="panel-title">Event Sensor IR (Jalur Masuk &amp; Keluar)</h2>
+            <span class="panel-sub" id="irStats">Diterima: 0 | Debounce: 0</span>
+          </div>
+          <div class="ir-row">
+            <div class="ir-box" id="irEntryBox">
+              <div class="ir-box-label">Jalur Masuk (window 30 dtk)</div>
+              <div class="ir-box-val" id="irEntryVal">Tidak aktif (0)</div>
+            </div>
+            <div class="ir-box" id="irExitBox">
+              <div class="ir-box-label">Jalur Keluar (window 30 dtk)</div>
+              <div class="ir-box-val" id="irExitVal">Tidak aktif (0)</div>
+            </div>
+          </div>
+          <div class="ir-actions">
+            <button type="button" class="btn" id="btnSimEntry">Uji IR Masuk</button>
+            <button type="button" class="btn" id="btnSimExit">Uji IR Keluar</button>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Riwayat Observasi dan Event IR">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab-btn" role="tab" id="tabObs" aria-selected="true" aria-controls="panelObs">Riwayat Kamera</button>
+            <button type="button" class="tab-btn" role="tab" id="tabIr" aria-selected="false" aria-controls="panelIr">Riwayat Event IR</button>
+          </div>
+
+          <div id="panelObs" role="tabpanel" aria-labelledby="tabObs">
+            <div class="table-wrap" id="obsTableWrap">
+              <div class="empty-msg">Memuat riwayat observasi kamera...</div>
+            </div>
+          </div>
+
+          <div id="panelIr" role="tabpanel" aria-labelledby="tabIr" hidden>
+            <div class="table-wrap" id="irTableWrap">
+              <div class="empty-msg">Memuat riwayat event IR...</div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const ui = {
+      cameraMeta: document.getElementById("cameraMeta"),
+      apiChip: document.getElementById("apiChip"),
+      apiChipText: document.getElementById("apiChipText"),
+      sbChip: document.getElementById("sbChip"),
+      sbChipText: document.getElementById("sbChipText"),
+      btnCapture: document.getElementById("btnCapture"),
+      btnCaptureEmpty: document.getElementById("btnCaptureEmpty"),
+      btnAuto: document.getElementById("btnAuto"),
+      btnRefresh: document.getElementById("btnRefresh"),
+      alertBar: document.getElementById("alertBar"),
+      alertText: document.getElementById("alertText"),
+      btnDismissAlert: document.getElementById("btnDismissAlert"),
+      obsMeta: document.getElementById("obsMeta"),
+      cameraImg: document.getElementById("cameraImg"),
+      cameraEmpty: document.getElementById("cameraEmpty"),
+      bayGrid: document.getElementById("bayGrid"),
+      slotDetail: document.getElementById("slotDetail"),
+      occFigure: document.getElementById("occFigure"),
+      occCaption: document.getElementById("occCaption"),
+      sysChip: document.getElementById("sysChip"),
+      sysChipText: document.getElementById("sysChipText"),
+      kvModel: document.getElementById("kvModel"),
+      kvLatency: document.getElementById("kvLatency"),
+      kvRoi: document.getElementById("kvRoi"),
+      kvEdge: document.getElementById("kvEdge"),
+      kvGate: document.getElementById("kvGate"),
+      irStats: document.getElementById("irStats"),
+      irEntryBox: document.getElementById("irEntryBox"),
+      irEntryVal: document.getElementById("irEntryVal"),
+      irExitBox: document.getElementById("irExitBox"),
+      irExitVal: document.getElementById("irExitVal"),
+      btnSimEntry: document.getElementById("btnSimEntry"),
+      btnSimExit: document.getElementById("btnSimExit"),
+      tabObs: document.getElementById("tabObs"),
+      tabIr: document.getElementById("tabIr"),
+      panelObs: document.getElementById("panelObs"),
+      panelIr: document.getElementById("panelIr"),
+      obsTableWrap: document.getElementById("obsTableWrap"),
+      irTableWrap: document.getElementById("irTableWrap"),
+    };
+
+    let lastState = null;
+    let selectedSlot = null;
+    let autoTimer = null;
+    let lastFrameObsId = null;
+    let simEventId = Math.floor(Date.now() / 1000) % 100000;
+
+    function esc(val) {
+      return String(val == null ? "" : val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showAlert(msg, isInfo = false) {
+      ui.alertText.textContent = msg;
+      ui.alertBar.classList.toggle("info", isInfo);
+      ui.alertBar.classList.add("visible");
+    }
+
+    function hideAlert() {
+      ui.alertBar.classList.remove("visible");
+    }
+
+    function setChip(el, textEl, tone, text) {
+      el.className = "status-chip" + (tone ? " " + tone : "");
+      textEl.textContent = text;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "--";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleTimeString("id-ID", { hour12: false });
+    }
+
+    function renderSelectedSlotDetail() {
+      if (!lastState || !selectedSlot) return;
+      const cloudSlots = (lastState.latest_observation && lastState.latest_observation.slots) || [];
+      const edgeSlots = (lastState.latest_telemetry && lastState.latest_telemetry.slots) || [];
+      const c = cloudSlots.find(s => s.slot_id === selectedSlot);
+      const e = edgeSlots.find(s => s.slot_id === selectedSlot);
+
+      const cloudText = c ? `${c.prediction} (${(c.confidence * 100).toFixed(1)}%)` : "Belum ada data";
+      const edgeText = e ? `${e.output} (${e.system_state})` : "Belum ada telemetri ESP32";
+      ui.slotDetail.innerHTML =
+        `<span>Slot <strong>${esc(selectedSlot)}</strong></span>` +
+        `<span>Cloud AI: <strong>${esc(cloudText)}</strong></span>` +
+        `<span>Edge AI: <strong>${esc(edgeText)}</strong></span>`;
+    }
+
+    function renderState(data) {
+      lastState = data;
+      ui.cameraMeta.textContent = `${data.camera_id} (${data.slots.length} slot)`;
+      setChip(ui.apiChip, ui.apiChipText, "ok", "API Aktif");
+      setChip(
+        ui.sbChip,
+        ui.sbChipText,
+        data.supabase_configured ? "ok" : "warn",
+        data.supabase_configured ? "Supabase: Aktif" : "Supabase: Belum diatur"
+      );
+
+      ui.kvModel.textContent = data.model ? `${data.model} (${data.device})` : "Model belum dimuat";
+      ui.kvRoi.textContent = data.rois_loaded ? `Siap (${data.slots.length} slot)` : "Belum dikalibrasi";
+
+      // Frame kamera (hanya muat ulang gambar saat observation_id berubah agar tidak berkedip)
+      const obs = data.latest_observation;
+      const obsKey = obs ? obs.observation_id : "frame";
+      if (data.has_latest_frame) {
+        if (lastFrameObsId !== obsKey || !ui.cameraImg.classList.contains("loaded")) {
+          lastFrameObsId = obsKey;
+          ui.cameraImg.src = `/camera/latest.jpg?camera_id=${encodeURIComponent(data.camera_id)}&t=${Date.now()}`;
+        }
+        ui.cameraImg.classList.add("loaded");
+        ui.cameraEmpty.hidden = true;
+      } else {
+        lastFrameObsId = null;
+        ui.cameraImg.classList.remove("loaded");
+        ui.cameraEmpty.hidden = false;
+      }
+
+      // Observasi terbaru
+      const obsSlots = (obs && obs.slots) || [];
+      const slotMap = Object.fromEntries(obsSlots.map(s => [s.slot_id, s]));
+
+      const tel = data.latest_telemetry;
+      const edgeMap = Object.fromEntries(((tel && tel.slots) || []).map(s => [s.slot_id, s]));
+
+      if (obs) {
+        ui.obsMeta.textContent = `${obs.observation_id} | ${formatTime(obs.timestamp)}`;
+        ui.kvLatency.textContent = obs.inference_ms != null ? `${Number(obs.inference_ms).toFixed(1)} ms` : "--";
+      } else {
+        ui.obsMeta.textContent = "Belum ada observasi kamera";
+        ui.kvLatency.textContent = "--";
+      }
+
+      // Render petak parkir
+      let occCount = 0;
+      let knownCount = 0;
+      ui.bayGrid.innerHTML = "";
+      data.slots.forEach(sid => {
+        const c = slotMap[sid];
+        const e = edgeMap[sid];
+        const effectiveState = e ? e.output : (c ? c.prediction : "UNCERTAIN");
+        if (effectiveState === "OCCUPIED") occCount++;
+        if (c || e) knownCount++;
+
+        const cls = effectiveState === "EMPTY" ? "empty" : (effectiveState === "OCCUPIED" ? "occupied" : "uncertain");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `bay-stall ${cls}${selectedSlot === sid ? " selected" : ""}`;
+        btn.dataset.slotId = sid;
+        btn.setAttribute("role", "listitem");
+        btn.innerHTML =
+          `<div class="bay-id">${esc(sid)}</div>` +
+          `<div class="bay-state">${esc(effectiveState)}</div>` +
+          `<div class="bay-conf">${c ? `Conf ${(c.confidence * 100).toFixed(0)}%` : "Menunggu frame"}</div>`;
+        btn.addEventListener("click", () => {
+          selectedSlot = sid;
+          ui.bayGrid.querySelectorAll(".bay-stall").forEach(el => {
+            el.classList.toggle("selected", el.dataset.slotId === sid);
+          });
+          renderSelectedSlotDetail();
+        });
+        ui.bayGrid.appendChild(btn);
+      });
+
+      if (!selectedSlot && data.slots.length > 0) {
+        selectedSlot = data.slots[0];
+        const firstBtn = ui.bayGrid.querySelector(".bay-stall");
+        if (firstBtn) firstBtn.classList.add("selected");
+      }
+      renderSelectedSlotDetail();
+
+      // Ringkasan okupansi & Edge AI
+      const total = data.slots.length;
+      if (knownCount > 0) {
+        const free = total - occCount;
+        ui.occFigure.textContent = `${occCount} / ${total}`;
+        ui.occCaption.textContent = `${free} slot kosong, ${occCount} slot terisi`;
+      } else {
+        ui.occFigure.textContent = `0 / ${total}`;
+        ui.occCaption.textContent = "Belum ada prediksi slot, klik Ambil Frame ESP32-CAM";
+      }
+
+      if (tel) {
+        const st = tel.system_state || "NORMAL";
+        const tone = st === "NORMAL" ? "ok" : (st === "FAULT" ? "err" : "warn");
+        setChip(ui.sysChip, ui.sysChipText, tone, `EDGE: ${st}`);
+        ui.kvEdge.textContent = `${tel.device_id} (${tel.parking_status})`;
+        ui.kvGate.textContent = tel.gate_open ? "TERBUKA (Override / Darurat)" : "Normal (Tertutup)";
+      } else {
+        setChip(ui.sysChip, ui.sysChipText, obs ? "ok" : "warn", obs ? "CLOUD: SIAP" : "MENUNGGU DATA");
+        ui.kvEdge.textContent = "Menunggu telemetri ESP32 FreeRTOS";
+        ui.kvGate.textContent = "Belum ada telemetri gerbang";
+      }
+
+      // Status IR
+      const ir = data.ir_status;
+      ui.irStats.textContent = `Diterima: ${ir.accepted_total} | Debounce: ${ir.debounced_total}`;
+      ui.irEntryBox.classList.toggle("active", ir.ir_entry_event === 1);
+      ui.irExitBox.classList.toggle("active", ir.ir_exit_event === 1);
+      ui.irEntryVal.textContent = ir.ir_entry_event === 1 ? "Terdeteksi (1)" : "Tidak aktif (0)";
+      ui.irExitVal.textContent = ir.ir_exit_event === 1 ? "Terdeteksi (1)" : "Tidak aktif (0)";
+
+      // Tabel Riwayat Observasi Kamera
+      const obsList = data.recent_observations || [];
+      if (obsList.length === 0) {
+        ui.obsTableWrap.innerHTML = `<div class="empty-msg">Belum ada observasi kamera tersimpan. Klik Ambil Frame ESP32-CAM untuk memulai.</div>`;
+      } else {
+        const rows = obsList.map(o =>
+          `<tr><td>${esc(formatTime(o.timestamp))}</td><td>${esc(o.observation_id)}</td><td>${o.inference_ms != null ? Number(o.inference_ms).toFixed(1) + " ms" : "--"}</td></tr>`
+        ).join("");
+        ui.obsTableWrap.innerHTML = `<table><thead><tr><th>Waktu</th><th>ID Observasi</th><th>Latensi</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+
+      // Tabel Riwayat Event IR
+      const irList = data.recent_ir_events || [];
+      if (irList.length === 0) {
+        ui.irTableWrap.innerHTML = `<div class="empty-msg">Belum ada event sensor IR. Gunakan tombol Uji IR Masuk / Keluar di atas atau sambungkan STM32.</div>`;
+      } else {
+        const rows = irList.map(ev =>
+          `<tr><td>${esc(formatTime(ev.timestamp))}</td><td>${esc(ev.event_type)}</td><td>${esc(ev.sensor_id)}</td><td>${ev.accepted ? "Diterima" : "Debounce"}</td></tr>`
+        ).join("");
+        ui.irTableWrap.innerHTML = `<table><thead><tr><th>Waktu</th><th>Arah</th><th>Sensor</th><th>Filter</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+    }
+
+    async function fetchDashboardState() {
+      try {
+        const res = await fetch("/dashboard/state", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderState(data);
+      } catch (err) {
+        setChip(ui.apiChip, ui.apiChipText, "err", "API Terputus");
+        showAlert(`Gagal memuat state server FastAPI: ${err.message}. Pastikan uvicorn masih berjalan.`);
+      }
+    }
+
+    async function triggerCapture() {
+      const btns = [ui.btnCapture, ui.btnCaptureEmpty];
+      btns.forEach(b => { b.disabled = true; });
+      ui.btnCapture.textContent = "Mengambil Frame...";
+      try {
+        const res = await fetch("/capture/predict", { method: "POST" });
+        const body = await res.json();
+        if (!res.ok) {
+          throw new Error(body.detail || `HTTP ${res.status}`);
+        }
+        hideAlert();
+        await fetchDashboardState();
+      } catch (err) {
+        showAlert(`Gagal ambil frame ESP32-CAM: ${err.message}`);
+      } finally {
+        btns.forEach(b => { b.disabled = false; });
+        ui.btnCapture.textContent = "Ambil Frame ESP32-CAM";
+      }
+    }
+
+    async function sendSimIr(eventType) {
+      const sensorId = eventType === "ENTRY" ? "IR_ENTRY_01" : "IR_EXIT_01";
+      const btn = eventType === "ENTRY" ? ui.btnSimEntry : ui.btnSimExit;
+      btn.disabled = true;
+      try {
+        const res = await fetch("/events/ir", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event_id: ++simEventId,
+            event_type: eventType,
+            sensor_id: sensorId,
+            timestamp: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+            status: "DETECTED",
+          }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+        if (!body.accepted) {
+          showAlert(`Event ${eventType} ditahan filter debounce (jeda minimal 2 detik per sensor).`, true);
+        } else {
+          hideAlert();
+        }
+        await fetchDashboardState();
+      } catch (err) {
+        showAlert(`Gagal kirim event IR: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function setActiveTab(which) {
+      const isObs = which === "obs";
+      ui.tabObs.setAttribute("aria-selected", String(isObs));
+      ui.tabIr.setAttribute("aria-selected", String(!isObs));
+      ui.panelObs.hidden = !isObs;
+      ui.panelIr.hidden = isObs;
+    }
+
+    function toggleAutoRefresh() {
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        ui.btnAuto.setAttribute("aria-pressed", "false");
+        ui.btnAuto.textContent = "Auto Refresh 3 dtk: Mati";
+      } else {
+        autoTimer = setInterval(fetchDashboardState, 3000);
+        ui.btnAuto.setAttribute("aria-pressed", "true");
+        ui.btnAuto.textContent = "Auto Refresh 3 dtk: Aktif";
+      }
+    }
+
+    ui.btnCapture.addEventListener("click", triggerCapture);
+    ui.btnCaptureEmpty.addEventListener("click", triggerCapture);
+    ui.btnRefresh.addEventListener("click", fetchDashboardState);
+    ui.btnAuto.addEventListener("click", toggleAutoRefresh);
+    ui.btnDismissAlert.addEventListener("click", hideAlert);
+    ui.btnSimEntry.addEventListener("click", () => sendSimIr("ENTRY"));
+    ui.btnSimExit.addEventListener("click", () => sendSimIr("EXIT"));
+    ui.tabObs.addEventListener("click", () => setActiveTab("obs"));
+    ui.tabIr.addEventListener("click", () => setActiveTab("ir"));
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hideAlert();
+    });
+
+    fetchDashboardState();
+  </script>
+</body>
+</html>

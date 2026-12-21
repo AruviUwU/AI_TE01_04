@@ -149,6 +149,12 @@ class CloudAPITests(unittest.TestCase):
         self.assertFalse(r2.json()["accepted"])
         self.assertEqual(r2.json()["debounced_total"], 1)
 
+        r_st = self.client.get("/events/ir/status")
+        self.assertEqual(r_st.status_code, 200)
+        st = r_st.json()
+        self.assertIn("ir_entry_event", st)
+        self.assertGreaterEqual(len(st["recent_events"]), 2)
+
     def test_edge_telemetry_endpoint(self) -> None:
         payload = {
             "device_id": "ESP32_MAIN_01",
@@ -175,6 +181,23 @@ class CloudAPITests(unittest.TestCase):
         latest = self.client.get("/telemetry/latest", params={"device_id": "ESP32_MAIN_01"})
         self.assertEqual(latest.status_code, 200)
         self.assertEqual(latest.json()["system_state"], "NORMAL")
+
+    def test_dashboard_page_and_state(self) -> None:
+        r_html = self.client.get("/dashboard")
+        self.assertEqual(r_html.status_code, 200)
+        self.assertIn("Smart Parking Monitor", r_html.text)
+
+        r_root = self.client.get("/")
+        self.assertEqual(r_root.status_code, 200)
+        self.assertIn("Smart Parking Monitor", r_root.text)
+
+        r_state = self.client.get("/dashboard/state")
+        self.assertEqual(r_state.status_code, 200)
+        st = r_state.json()
+        self.assertEqual(st["camera_id"], "CAM_01")
+        self.assertIn("ir_status", st)
+        self.assertIn("recent_observations", st)
+        self.assertIn("recent_ir_events", st)
 
 
 if __name__ == "__main__":

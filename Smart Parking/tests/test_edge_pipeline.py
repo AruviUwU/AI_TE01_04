@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from edge_common import EDGE_CSV_FIELDS, EdgeConfig
 from edge_runtime import EdgeValidator
 from ir_processor import IRProcessor
+from log_edge_dataset import append_edge_rows, build_edge_rows, parse_ground_truth
 from train_edge_tree import train_and_export
 
 
@@ -176,6 +177,34 @@ class EdgePipelineTests(unittest.TestCase):
             sk_pred = EDGE_OUTPUT_CLASSES[int(clf.predict([vec])[0])]
             cpp_pred = ns["_eval_cpp_tree"](*vec)
             self.assertEqual(cpp_pred, sk_pred)
+
+    def test_phase6_edge_dataset_logger(self) -> None:
+        slots = ["A01", "A02", "A03"]
+        gt = parse_ground_truth("all=E,A02=O,A03=U", slots)
+        self.assertEqual(gt, {"A01": "EMPTY", "A02": "OCCUPIED", "A03": "UNCERTAIN"})
+
+        obs = {
+            "camera_id": "CAM_01",
+            "timestamp": "2026-12-21T03:00:00Z",
+            "slots": [
+                {"slot_id": "A01", "prediction": "EMPTY", "confidence": 0.99},
+                {"slot_id": "A02", "prediction": "OCCUPIED", "confidence": 0.94},
+                {"slot_id": "A03", "prediction": "EMPTY", "confidence": 0.55},
+            ],
+        }
+        now_s = 1797822003.5  # 3.5 detik setelah 2026-12-21T03:00:00Z
+        rows, next_prev = build_edge_rows(obs, 1, 0, {"A01": "EMPTY"}, gt, now_s=now_s)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[1]["ground_truth"], "OCCUPIED")
+        self.assertEqual(rows[1]["ir_entry_event"], 1)
+        self.assertEqual(next_prev["A02"], "OCCUPIED")
+
+        out_csv = Path(self._tmp.name) / "edge_real.csv"
+        append_edge_rows(out_csv, rows)
+        with open(out_csv, newline="", encoding="utf-8") as f:
+            reader = list(csv.DictReader(f))
+        self.assertEqual(len(reader), 3)
+        self.assertEqual(list(reader[0].keys()), EDGE_CSV_FIELDS)
 
 
 if __name__ == "__main__":
