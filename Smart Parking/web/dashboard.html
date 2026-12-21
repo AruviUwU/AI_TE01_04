@@ -583,8 +583,8 @@
     <div class="brand-group">
       <h1 class="brand-title">Smart Parking Monitor</h1>
       <span class="brand-meta" id="cameraMeta">Memuat status server...</span>
-      <span class="status-chip" id="apiChip"><span class="dot"></span><span id="apiChipText">Menghubungkan</span></span>
-      <span class="status-chip" id="sbChip"><span class="dot"></span><span id="sbChipText">Supabase: cek...</span></span>
+      <span class="status-chip" id="apiChip"><span class="dot" aria-hidden="true"></span><span id="apiChipText">Menghubungkan</span></span>
+      <span class="status-chip" id="sbChip"><span id="sbChipText">Supabase: cek...</span></span>
     </div>
     <div class="actions">
       <button type="button" class="btn btn-primary" id="btnCapture">Ambil Frame ESP32-CAM</button>
@@ -634,7 +634,7 @@
               <div class="occupancy-figure" id="occFigure">-- / --</div>
               <div class="occupancy-caption" id="occCaption">Menunggu data observasi</div>
             </div>
-            <span class="status-chip" id="sysChip"><span class="dot"></span><span id="sysChipText">SISTEM: --</span></span>
+            <span class="status-chip" id="sysChip"><span id="sysChipText">SISTEM: --</span></span>
           </div>
 
           <ul class="kv-list">
