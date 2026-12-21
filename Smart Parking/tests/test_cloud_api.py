@@ -225,6 +225,43 @@ class CloudAPITests(unittest.TestCase):
             state.rois = prev_rois
             state.cfg["paths"]["roi_file"] = prev_roi_path
 
+    def test_auto_roi_detection_and_endpoint(self) -> None:
+        from auto_roi import build_grid_rois, detect_parking_slots_auto
+        from api_server import state
+
+        # 1. Uji grid splitter
+        grid = build_grid_rois((40, 60, 480, 260), rows=2, cols=4, image_size=(640, 480), lane_gap_ratio=0.2)
+        self.assertEqual(len(grid["slots"]), 8)
+        self.assertIn("A01", grid["slots"])
+        self.assertIn("B04", grid["slots"])
+
+        # 2. Uji auto-detect pada maket kertas putih + garis hitam (6 slot)
+        paper = np.full((480, 640, 3), 240, dtype=np.uint8)
+        for x in range(70, 560, 80):
+            cv2.line(paper, (x, 120), (x, 290), (25, 25, 25), 4)
+        cv2.line(paper, (70, 120), (550, 120), (25, 25, 25), 4)
+        rois_p, meta_p = detect_parking_slots_auto(paper)
+        self.assertEqual(meta_p["mode"], "dark")
+        self.assertEqual(len(rois_p["slots"]), 6)
+
+        # 3. Uji endpoint POST /rois/auto pada parking-lot-example-2.png (16 slot)
+        prev_rois = state.rois
+        prev_roi_path = state.cfg["paths"]["roi_file"]
+        try:
+            state.cfg["paths"]["roi_file"] = Path(self._tmp_dir.name) / "rois_auto.json"
+            with open(SAMPLE_FRAME, "rb") as f:
+                r = self.client.post("/rois/auto", files={"file": (SAMPLE_FRAME.name, f, "image/png")})
+            self.assertEqual(r.status_code, 200)
+            body = r.json()
+            self.assertTrue(body["detected"])
+            self.assertEqual(len(body["slots"]), 16)
+            preds = {s["slot_id"]: s["prediction"] for s in body["observation"]["slots"]}
+            occ = [sid for sid, p in preds.items() if p == "OCCUPIED"]
+            self.assertEqual(sorted(occ), ["A02", "A05", "A06", "B03", "B05", "B07"])
+        finally:
+            state.rois = prev_rois
+            state.cfg["paths"]["roi_file"] = prev_roi_path
+
 
 if __name__ == "__main__":
     unittest.main()

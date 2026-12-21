@@ -602,8 +602,11 @@
     <div class="workspace">
       <section class="panel" aria-label="Kamera dan Peta Slot Parkir">
         <div class="panel-head">
-          <h2 class="panel-title">Tangkapan Kamera &amp; Peta Slot</h2>
-          <span class="panel-sub" id="obsMeta">Belum ada observasi</span>
+          <div>
+            <h2 class="panel-title">Tangkapan Kamera &amp; Peta Slot</h2>
+            <span class="panel-sub" id="obsMeta">Belum ada observasi</span>
+          </div>
+          <button type="button" class="btn" id="btnAutoRoi">Auto-Detect ROI</button>
         </div>
 
         <div class="camera-stage" id="cameraStage">
@@ -698,6 +701,7 @@
       sbChipText: document.getElementById("sbChipText"),
       btnCapture: document.getElementById("btnCapture"),
       btnCaptureEmpty: document.getElementById("btnCaptureEmpty"),
+      btnAutoRoi: document.getElementById("btnAutoRoi"),
       btnAuto: document.getElementById("btnAuto"),
       btnRefresh: document.getElementById("btnRefresh"),
       alertBar: document.getElementById("alertBar"),
@@ -952,6 +956,29 @@
       }
     }
 
+    async function triggerAutoRoi() {
+      ui.btnAutoRoi.disabled = true;
+      ui.btnAutoRoi.textContent = "Mendeteksi ROI...";
+      try {
+        const res = await fetch("/rois/auto", { method: "POST" });
+        const body = await res.json();
+        if (!res.ok) {
+          throw new Error(body.detail || `HTTP ${res.status}`);
+        }
+        selectedSlot = null;
+        showAlert(
+          `Auto-Detect ROI berhasil: ${body.slots.length} slot (${body.meta.rows_detected} baris, mode ${body.meta.mode}).`,
+          true
+        );
+        await fetchDashboardState();
+      } catch (err) {
+        showAlert(`Auto-Detect ROI gagal: ${err.message}`);
+      } finally {
+        ui.btnAutoRoi.disabled = false;
+        ui.btnAutoRoi.textContent = "Auto-Detect ROI";
+      }
+    }
+
     async function sendSimIr(eventType) {
       const sensorId = eventType === "ENTRY" ? "IR_ENTRY_01" : "IR_EXIT_01";
       const btn = eventType === "ENTRY" ? ui.btnSimEntry : ui.btnSimExit;
@@ -1006,6 +1033,7 @@
 
     ui.btnCapture.addEventListener("click", triggerCapture);
     ui.btnCaptureEmpty.addEventListener("click", triggerCapture);
+    ui.btnAutoRoi.addEventListener("click", triggerAutoRoi);
     ui.btnRefresh.addEventListener("click", fetchDashboardState);
     ui.btnAuto.addEventListener("click", toggleAutoRefresh);
     ui.btnDismissAlert.addEventListener("click", hideAlert);

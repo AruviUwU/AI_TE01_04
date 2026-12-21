@@ -28,7 +28,8 @@ Smart Parking/
 │   └── supabase_schema.sql      # Skema tabel PostgreSQL Supabase (3 tabel utama)
 ├── src/
 │   ├── collect.py               # Akuisisi frame HTTP dari ESP32-CAM + label manual
-│   ├── calibrate_roi.py         # Kalibrasi koordinat ROI slot -> data/rois.json
+│   ├── auto_roi.py              # Auto-detect garis marka slot parkir & pembagian grid cepat
+│   ├── calibrate_roi.py         # Kalibrasi ROI (manual / --auto / --grid) -> data/rois.json
 │   ├── extract_rois.py          # Ekstraksi crop 224x224 per slot
 │   ├── import_public.py         # Importer dataset publik (CNRPark-EXT / PKLot)
 │   ├── split_dataset.py         # Split 70/20/10 per sesi/grup (anti data leakage)
@@ -128,6 +129,7 @@ pip install -r requirements.txt
 | `GET` | `/supabase/check` | Cek konektivitas langsung & keberadaan 3 tabel di Supabase PostgreSQL |
 | `GET` | `/rois` | Ambil koordinat ROI aktif yang sedang dipakai server |
 | `POST` | `/rois` | Perbarui koordinat ROI di server cloud tanpa rebuild (via `src/push_rois.py`) |
+| `POST` | `/rois/auto` | Deteksi otomatis kotak ROI dari garis pembatas (upload gambar atau tarik ESP32-CAM) |
 | `POST` | `/predict/slot` | Klasifikasi 1 crop slot parkir (`EMPTY`/`OCCUPIED` + `confidence`) |
 | `POST` | `/predict/frame` | Potong seluruh ROI dari 1 frame penuh, batch inference, & simpan ke Supabase |
 | `GET` | `/observations/latest` | Ambil hasil observasi terakhir per `camera_id` (dipoll oleh ESP32 Main Board) |
@@ -147,7 +149,7 @@ Edit `config.json` (`camera.capture_url`, `camera_id`, `slots`), lalu jalankan b
 | Langkah | Perintah | Output |
 |---|---|---|
 | 1. Ambil frame & label | `python src/collect.py --session siang --note "lampu ruangan"` | `data/raw/<sesi>/*.jpg` + `labels.csv` |
-| 2. Kalibrasi ROI | `python src/calibrate_roi.py --capture` (atau `--image file.jpg`) | `data/rois.json` + preview |
+| 2. Kalibrasi ROI | `python src/calibrate_roi.py --capture` (atau `--auto` / `--grid 1x6`) | `data/rois.json` + preview |
 | 3. Ekstrak crop `224×224` | `python src/extract_rois.py` | `data/crops/<sesi>/<LABEL>/` |
 | 4. Split anti-leakage | `python src/split_dataset.py` | `data/dataset/{train,validation,test}/` |
 | 5. Audit kualitas | `python src/check_dataset.py` | Laporan + `samples_*.jpg` |

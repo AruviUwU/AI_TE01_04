@@ -24,6 +24,7 @@ SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from auto_roi import detect_parking_slots_auto
 from cloud_inference import ParkingSlotClassifier
 from collect import fetch_jpeg
 from common import load_config, read_rois, write_rois
@@ -216,6 +217,58 @@ def update_rois(payload: RoisPayload):
         "saved_to_disk": saved_to_disk,
         "camera_id": data["camera_id"],
         "slots": list(data["slots"].keys()),
+    }
+
+
+@app.post("/rois/auto")
+async def auto_detect_rois(
+    file: UploadFile | None = File(default=None),
+    camera_id: str | None = Form(default=None),
+    max_slots: int | None = Form(default=None),
+):
+    """Deteksi otomatis kotak ROI dari frame upload atau langsung dari ESP32-CAM."""
+    cam_id = camera_id or state.cfg["camera"]["camera_id"]
+    if file is not None:
+        raw_bytes = await file.read()
+    else:
+        url = state.cfg["camera"]["capture_url"]
+        timeout_s = float(state.cfg["camera"].get("timeout_s", 8))
+        try:
+            raw_bytes, _, _ = fetch_jpeg(url, timeout_s)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Gagal mengambil frame dari ESP32-CAM ({url}): {exc}")
+
+    img = _decode_image_bytes(raw_bytes)
+    rois, meta = detect_parking_slots_auto(img, camera_id=cam_id, max_slots=max_slots)
+    if not rois["slots"]:
+        raise HTTPException(
+            status_code=422,
+            detail="Garis pembatas slot parkir tidak cukup jelas untuk auto-detect. Gunakan calibrate_roi.py --grid atau kalibrasi manual.",
+        )
+
+    state.rois = rois
+    saved_to_disk = False
+    try:
+        write_rois(state.cfg["paths"]["roi_file"], rois)
+        saved_to_disk = True
+    except OSError:
+        saved_to_disk = False
+
+    obs = None
+    if state.classifier is not None:
+        obs = state.classifier.predict_frame(img, rois, camera_id=cam_id)
+        state.latest_observations[cam_id] = obs
+        annotated = _render_annotated_jpeg(img, rois, obs)
+        state.latest_frame_jpeg[cam_id] = annotated or raw_bytes
+        obs["supabase"] = state.store.save_observation(obs)
+        state.recent_observations.appendleft(obs)
+
+    return {
+        "detected": True,
+        "saved_to_disk": saved_to_disk,
+        "meta": meta,
+        "slots": list(rois["slots"].keys()),
+        "observation": obs,
     }
 
 

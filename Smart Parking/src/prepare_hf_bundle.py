@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RUNTIME_SRC_FILES = [
     "api_server.py",
+    "auto_roi.py",
     "cloud_inference.py",
     "collect.py",
     "common.py",
