@@ -924,15 +924,27 @@
       }
     }
 
+    async function readJsonSafe(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        const hint = res.status >= 500
+          ? `Server/tunnel mengembalikan halaman HTML (HTTP ${res.status}). Pastikan memakai URL trycloudflare terbaru dan start_demo_tunnel.ps1 masih berjalan.`
+          : `Respons bukan JSON (HTTP ${res.status}).`;
+        return { detail: hint };
+      }
+    }
+
     async function fetchDashboardState() {
       try {
         const res = await fetch("/dashboard/state", { cache: "no-store" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+        const data = await readJsonSafe(res);
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
         renderState(data);
       } catch (err) {
         setChip(ui.apiChip, ui.apiChipText, "err", "API Terputus");
-        showAlert(`Gagal memuat state server FastAPI: ${err.message}. Pastikan uvicorn masih berjalan.`);
+        showAlert(`Gagal memuat state server FastAPI: ${err.message}`);
       }
     }
 
@@ -942,7 +954,7 @@
       ui.btnCapture.textContent = "Mengambil Frame...";
       try {
         const res = await fetch("/capture/predict", { method: "POST" });
-        const body = await res.json();
+        const body = await readJsonSafe(res);
         if (!res.ok) {
           throw new Error(body.detail || `HTTP ${res.status}`);
         }
@@ -961,7 +973,7 @@
       ui.btnAutoRoi.textContent = "Mendeteksi ROI...";
       try {
         const res = await fetch("/rois/auto", { method: "POST" });
-        const body = await res.json();
+        const body = await readJsonSafe(res);
         if (!res.ok) {
           throw new Error(body.detail || `HTTP ${res.status}`);
         }
@@ -995,7 +1007,7 @@
             status: "DETECTED",
           }),
         });
-        const body = await res.json();
+        const body = await readJsonSafe(res);
         if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
         if (!body.accepted) {
           showAlert(`Event ${eventType} ditahan filter debounce (jeda minimal 2 detik per sensor).`, true);

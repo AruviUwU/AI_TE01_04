@@ -73,6 +73,7 @@ static void handle_capture() {
     }
 
     g_server.sendHeader("Cache-Control", "no-store");
+    g_server.sendHeader("Connection", "close");
     g_server.sendHeader("X-Camera-Id", CAMERA_ID);
     g_server.setContentLength(fb->len);
     g_server.send(200, "image/jpeg", "");

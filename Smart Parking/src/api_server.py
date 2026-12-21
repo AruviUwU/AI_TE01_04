@@ -236,7 +236,10 @@ async def auto_detect_rois(
         try:
             raw_bytes, _, _ = fetch_jpeg(url, timeout_s)
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"Gagal mengambil frame dari ESP32-CAM ({url}): {exc}")
+            raise HTTPException(
+                status_code=503,
+                detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab http://10.146.8.76/ jika masih terbuka atau tekan RST.",
+            )
 
     img = _decode_image_bytes(raw_bytes)
     rois, meta = detect_parking_slots_auto(img, camera_id=cam_id, max_slots=max_slots)
@@ -328,7 +331,10 @@ def capture_and_predict(camera_id: str | None = None):
     try:
         raw_bytes, _, _ = fetch_jpeg(url, timeout_s)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Gagal mengambil frame dari ESP32-CAM ({url}): {exc}")
+        raise HTTPException(
+            status_code=503,
+            detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab http://10.146.8.76/ jika masih terbuka atau tekan RST.",
+        )
 
     img = _decode_image_bytes(raw_bytes)
     cam_id = camera_id or state.cfg["camera"]["camera_id"]

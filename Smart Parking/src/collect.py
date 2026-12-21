@@ -38,19 +38,30 @@ def _is_lan_host(url: str) -> bool:
     )
 
 
-def fetch_jpeg(url: str, timeout: float) -> tuple[bytes, int, int]:
-    req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+def fetch_jpeg(url: str, timeout: float, retries: int = 2) -> tuple[bytes, int, int]:
     opener = (
         urllib.request.build_opener(urllib.request.ProxyHandler({}))
         if _is_lan_host(url)
         else urllib.request.build_opener()
     )
-    with opener.open(req, timeout=timeout) as resp:
-        data = resp.read()
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    if img is None:
-        raise ValueError("Respons bukan gambar yang valid")
-    return data, img.shape[1], img.shape[0]
+    last_exc: Exception | None = None
+    for attempt in range(max(1, retries)):
+        req = urllib.request.Request(
+            url,
+            headers={"Cache-Control": "no-cache", "Connection": "close"},
+        )
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                data = resp.read()
+            img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+            if img is None:
+                raise ValueError("Respons bukan gambar yang valid")
+            return data, img.shape[1], img.shape[0]
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            last_exc = exc
+            if attempt + 1 < retries:
+                time.sleep(0.35)
+    raise last_exc if last_exc is not None else RuntimeError("Gagal mengambil JPEG")
 
 
 def load_or_create_session(session_dir: Path, cfg: dict, note: str) -> dict:
