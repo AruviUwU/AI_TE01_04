@@ -1,0 +1,24 @@
+{
+  "camera": {
+    "camera_id": "CAM_01",
+    "capture_url": "http://192.168.1.50/capture",
+    "timeout_s": 8
+  },
+  "slots": ["A01", "A02", "A03", "A04", "A05", "A06"],
+  "classes": ["EMPTY", "OCCUPIED"],
+  "crop_size": 224,
+  "split": {
+    "train": 0.7,
+    "validation": 0.2,
+    "test": 0.1,
+    "seed": 42
+  },
+  "paths": {
+    "raw": "data/raw",
+    "crops": "data/crops",
+    "crops_public": "data/crops_public",
+    "dataset": "data/dataset",
+    "roi_file": "data/rois.json",
+    "reports": "data/reports"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "model": "DenseNet121",
+  "best_epoch": 15,
+  "epochs_ran": 23,
+  "total_train_time_s": 1064.33,
+  "model_size_mb": 27.073,
+  "total_parameters": 6955906,
+  "trainable_parameters": 6955906,
+  "hardware": "NVIDIA GeForce RTX 3060",
+  "device": "cuda",
+  "peak_gpu_memory_mb": 2116.6,
+  "inference_benchmark": {
+    "batch1": {
+      "latency_ms_per_image": 10.002615000121295,
+      "images_per_second": 99.97385683522495
+    },
+    "batch16": {
+      "latency_ms_per_image": 1.9747949998418337,
+      "images_per_second": 506.3816751005004
+    }
+  },
+  "validation_best": {
+    "accuracy": 0.986,
+    "precision_macro": 0.9860077761244179,
+    "recall_macro": 0.986,
+    "f1_macro": 0.985999943999776,
+    "per_class": {
+      "EMPTY": {
+        "precision": 0.9840637450199203,
+        "recall": 0.988,
+        "f1": 0.9860279441117764,
+        "support": 1000
+      },
+      "OCCUPIED": {
+        "precision": 0.9879518072289156,
+        "recall": 0.984,
+        "f1": 0.9859719438877755,
+        "support": 1000
+      }
+    },
+    "confusion_matrix": [
+      [
+        988,
+        12
+      ],
+      [
+        16,
+        984
+      ]
+    ],
+    "num_samples": 2000,
+    "loss": 0.03376919938341598
+  },
+  "test_metrics": {
+    "accuracy": 0.9883333333333333,
+    "precision_macro": 0.9884201635846372,
+    "recall_macro": 0.9883333333333333,
+    "f1_macro": 0.9883328147917685,
+    "per_class": {
+      "EMPTY": {
+        "precision": 0.9949324324324325,
+        "recall": 0.9816666666666667,
+        "f1": 0.988255033557047,
+        "support": 600
+      },
+      "OCCUPIED": {
+        "precision": 0.9819078947368421,
+        "recall": 0.995,
+        "f1": 0.9884105960264901,
+        "support": 600
+      }
+    },
+    "confusion_matrix": [
+      [
+        589,
+        11
+      ],
+      [
+        3,
+        597
+      ]
+    ],
+    "num_samples": 1200,
+    "loss": 0.0492294745206406
+  },
+  "test_metrics_by_source": {}
+}

@@ -1,0 +1,7 @@
+split,label,count
+train,EMPTY,3000
+train,OCCUPIED,3000
+validation,EMPTY,1000
+validation,OCCUPIED,1000
+test,EMPTY,600
+test,OCCUPIED,600

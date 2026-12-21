@@ -1,0 +1,173 @@
+{
+  "selection": {
+    "best_classification": "MobileNetV3-Small",
+    "best_efficiency_within_1pct_f1": "MobileNetV3-Small"
+  },
+  "models": [
+    {
+      "model": "MobileNetV3-Small",
+      "lr": 0.001,
+      "best_epoch": 7,
+      "epochs_ran": 15,
+      "train_time_s": 145.88,
+      "params": 1519906,
+      "size_mb": 5.916,
+      "accuracy": 0.9908333333333333,
+      "precision_macro": 0.9908674213487048,
+      "recall_macro": 0.9908333333333333,
+      "f1_macro": 0.9908331741870519,
+      "empty_recall": 0.9866666666666667,
+      "occupied_precision": 0.9867768595041322,
+      "occupied_recall": 0.995,
+      "occupied_f1": 0.9908713692946058,
+      "false_positives": 8,
+      "false_negatives": 3,
+      "total_errors": 11,
+      "latency_bs1_ms": 2.998210999649018,
+      "throughput_bs1_img_s": 333.5322297587007,
+      "peak_vram_mb": 294.11,
+      "confusion_matrix": [
+        [
+          592,
+          8
+        ],
+        [
+          3,
+          597
+        ]
+      ]
+    },
+    {
+      "model": "EfficientNet-B0",
+      "lr": 0.001,
+      "best_epoch": 23,
+      "epochs_ran": 31,
+      "train_time_s": 740.2,
+      "params": 4010110,
+      "size_mb": 15.564,
+      "accuracy": 0.9866666666666667,
+      "precision_macro": 0.9867153382004867,
+      "recall_macro": 0.9866666666666667,
+      "f1_macro": 0.9866663333249998,
+      "empty_recall": 0.9916666666666667,
+      "occupied_precision": 0.9915824915824916,
+      "occupied_recall": 0.9816666666666667,
+      "occupied_f1": 0.9865996649916248,
+      "false_positives": 5,
+      "false_negatives": 11,
+      "total_errors": 16,
+      "latency_bs1_ms": 5.043838999699801,
+      "throughput_bs1_img_s": 198.26168124310033,
+      "peak_vram_mb": 1435.31,
+      "confusion_matrix": [
+        [
+          595,
+          5
+        ],
+        [
+          11,
+          589
+        ]
+      ]
+    },
+    {
+      "model": "ResNet18",
+      "lr": 0.001,
+      "best_epoch": 10,
+      "epochs_ran": 18,
+      "train_time_s": 291.81,
+      "params": 11177538,
+      "size_mb": 42.709,
+      "accuracy": 0.98,
+      "precision_macro": 0.98,
+      "recall_macro": 0.98,
+      "f1_macro": 0.98,
+      "empty_recall": 0.98,
+      "occupied_precision": 0.98,
+      "occupied_recall": 0.98,
+      "occupied_f1": 0.98,
+      "false_positives": 12,
+      "false_negatives": 12,
+      "total_errors": 24,
+      "latency_bs1_ms": 1.3608590001240373,
+      "throughput_bs1_img_s": 734.8299859932981,
+      "peak_vram_mb": 523.96,
+      "confusion_matrix": [
+        [
+          588,
+          12
+        ],
+        [
+          12,
+          588
+        ]
+      ]
+    },
+    {
+      "model": "DenseNet121",
+      "lr": 0.001,
+      "best_epoch": 15,
+      "epochs_ran": 23,
+      "train_time_s": 1064.33,
+      "params": 6955906,
+      "size_mb": 27.073,
+      "accuracy": 0.9883333333333333,
+      "precision_macro": 0.9884201635846372,
+      "recall_macro": 0.9883333333333333,
+      "f1_macro": 0.9883328147917685,
+      "empty_recall": 0.9816666666666667,
+      "occupied_precision": 0.9819078947368421,
+      "occupied_recall": 0.995,
+      "occupied_f1": 0.9884105960264901,
+      "false_positives": 11,
+      "false_negatives": 3,
+      "total_errors": 14,
+      "latency_bs1_ms": 10.002615000121295,
+      "throughput_bs1_img_s": 99.97385683522495,
+      "peak_vram_mb": 2116.6,
+      "confusion_matrix": [
+        [
+          589,
+          11
+        ],
+        [
+          3,
+          597
+        ]
+      ]
+    },
+    {
+      "model": "ViT-Tiny",
+      "lr": 0.0001,
+      "best_epoch": 3,
+      "epochs_ran": 11,
+      "train_time_s": 208.87,
+      "params": 5524802,
+      "size_mb": 21.122,
+      "accuracy": 0.9808333333333333,
+      "precision_macro": 0.9812196457711886,
+      "recall_macro": 0.9808333333333333,
+      "f1_macro": 0.9808294859176598,
+      "empty_recall": 0.9666666666666667,
+      "occupied_precision": 0.9675850891410048,
+      "occupied_recall": 0.995,
+      "occupied_f1": 0.981101068200493,
+      "false_positives": 20,
+      "false_negatives": 3,
+      "total_errors": 23,
+      "latency_bs1_ms": 3.552000999916345,
+      "throughput_bs1_img_s": 281.5314522781811,
+      "peak_vram_mb": 551.52,
+      "confusion_matrix": [
+        [
+          580,
+          20
+        ],
+        [
+          3,
+          597
+        ]
+      ]
+    }
+  ]
+}

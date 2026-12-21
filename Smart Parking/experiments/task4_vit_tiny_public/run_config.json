@@ -1,0 +1,37 @@
+{
+  "task": "Task 4 - Five Model Experiment",
+  "model": "ViT-Tiny",
+  "model_key": "vit_tiny",
+  "pretrained": true,
+  "norm_mean": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "norm_std": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "classes": [
+    "EMPTY",
+    "OCCUPIED"
+  ],
+  "crop_size": 224,
+  "dataset": "C:\\SmartParking\\data\\dataset_public",
+  "split_counts": {
+    "train": 6000,
+    "validation": 2000,
+    "test": 1200
+  },
+  "epochs_max": 50,
+  "batch_size": 16,
+  "optimizer": "AdamW",
+  "learning_rate": 0.0001,
+  "loss": "CrossEntropyLoss",
+  "early_stopping_patience": 8,
+  "seed": 42,
+  "device": "cuda",
+  "hardware": "NVIDIA GeForce RTX 3060",
+  "started_at": "2026-12-04T11:17:52.499083+00:00"
+}

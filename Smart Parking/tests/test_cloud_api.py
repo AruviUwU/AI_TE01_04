@@ -1,0 +1,181 @@
+"""Uji endpoint FastAPI Cloud AI menggunakan checkpoint MobileNetV3-Small terlatih."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2
+import numpy as np
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from api_server import app
+from common import crop_roi
+
+# Koordinat ROI terverifikasi dari parking-lot-example-2.png (1672x941)
+# dipakai sebagai fallback saat data/dataset_public/test/ tidak tersedia di mesin lokal.
+SAMPLE_FRAME = ROOT / "parking-lot-example-2.png"
+SAMPLE_EMPTY_ROI = {"x": 78, "y": 115, "w": 175, "h": 280}      # Slot A01 (EMPTY)
+SAMPLE_OCCUPIED_ROI = {"x": 262, "y": 115, "w": 178, "h": 280}  # Slot A02 (OCCUPIED)
+
+
+class CloudAPITests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        # Isolasi dari kredensial Supabase live agar unit test tidak menulis ke DB produksi.
+        cls._prev_env = {
+            k: os.environ.get(k)
+            for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SMARTPARKING_SKIP_DOTENV")
+        }
+        os.environ.pop("SUPABASE_URL", None)
+        os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
+        os.environ["SMARTPARKING_SKIP_DOTENV"] = "1"
+
+        cls._tmp_dir = tempfile.TemporaryDirectory()
+        cls.empty_img, cls.occ_img = cls._resolve_sample_crops(Path(cls._tmp_dir.name))
+
+        cls.client_cm = TestClient(app)
+        cls.client = cls.client_cm.__enter__()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.client_cm.__exit__(None, None, None)
+        cls._tmp_dir.cleanup()
+        for key, val in cls._prev_env.items():
+            if val is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = val
+
+    @staticmethod
+    def _resolve_sample_crops(tmp_dir: Path) -> tuple[Path, Path]:
+        empty_dir = ROOT / "data/dataset_public/test/EMPTY"
+        occ_dir = ROOT / "data/dataset_public/test/OCCUPIED"
+        if empty_dir.is_dir() and occ_dir.is_dir():
+            empty_match = next(empty_dir.glob("*.jpg"), None)
+            occ_match = next(occ_dir.glob("*.jpg"), None)
+            if empty_match is not None and occ_match is not None:
+                return empty_match, occ_match
+
+        if not SAMPLE_FRAME.is_file():
+            raise FileNotFoundError(
+                f"Gambar contoh tidak ditemukan di {SAMPLE_FRAME} maupun data/dataset_public/test/"
+            )
+        frame = cv2.imread(str(SAMPLE_FRAME))
+        if frame is None:
+            raise RuntimeError(f"Gagal membaca gambar contoh: {SAMPLE_FRAME}")
+
+        empty_path = tmp_dir / "sample_empty.jpg"
+        occ_path = tmp_dir / "sample_occupied.jpg"
+        cv2.imwrite(str(empty_path), crop_roi(frame, SAMPLE_EMPTY_ROI, 224))
+        cv2.imwrite(str(occ_path), crop_roi(frame, SAMPLE_OCCUPIED_ROI, 224))
+        return empty_path, occ_path
+
+    def test_health(self) -> None:
+        r = self.client.get("/health")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["model"], "MobileNetV3-Small")
+        self.assertFalse(body["supabase_configured"])
+
+    def test_supabase_check_unconfigured(self) -> None:
+        r = self.client.get("/supabase/check")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertFalse(body["configured"])
+        self.assertFalse(body["connected"])
+
+    def test_predict_slot_real_crops(self) -> None:
+        for path, expected in [(self.empty_img, "EMPTY"), (self.occ_img, "OCCUPIED")]:
+            with open(path, "rb") as f:
+                r = self.client.post("/predict/slot", files={"file": (path.name, f, "image/jpeg")})
+            self.assertEqual(r.status_code, 200)
+            data = r.json()
+            self.assertEqual(data["prediction"], expected)
+            self.assertGreater(data["confidence"], 0.5)
+            self.assertAlmostEqual(sum(data["probabilities"].values()), 1.0, places=3)
+
+    def test_predict_frame_with_rois_and_latest(self) -> None:
+        img_a = cv2.imread(str(self.empty_img))
+        img_b = cv2.imread(str(self.occ_img))
+        frame = np.hstack([img_a, img_b])
+        ok, buf = cv2.imencode(".jpg", frame)
+        self.assertTrue(ok)
+
+        rois = {
+            "image_size": [frame.shape[1], frame.shape[0]],
+            "slots": {
+                "A01": {"x": 0, "y": 0, "w": img_a.shape[1], "h": img_a.shape[0]},
+                "A02": {"x": img_a.shape[1], "y": 0, "w": img_b.shape[1], "h": img_b.shape[0]},
+            },
+        }
+        r = self.client.post(
+            "/predict/frame",
+            files={"file": ("frame.jpg", buf.tobytes(), "image/jpeg")},
+            data={"camera_id": "CAM_01", "observation_id": "OBS_TEST_01", "rois_json": json.dumps(rois)},
+        )
+        self.assertEqual(r.status_code, 200)
+        obs = r.json()
+        self.assertEqual(obs["camera_id"], "CAM_01")
+        self.assertEqual(obs["observation_id"], "OBS_TEST_01")
+        preds = {s["slot_id"]: s["prediction"] for s in obs["slots"]}
+        self.assertEqual(preds, {"A01": "EMPTY", "A02": "OCCUPIED"})
+
+        latest = self.client.get("/observations/latest", params={"camera_id": "CAM_01"})
+        self.assertEqual(latest.status_code, 200)
+        self.assertEqual(latest.json()["observation_id"], "OBS_TEST_01")
+
+    def test_ir_event_endpoint_debounce(self) -> None:
+        r1 = self.client.post("/events/ir", json={
+            "event_id": 101, "event_type": "ENTRY", "sensor_id": "IR_ENTRY_01",
+            "timestamp": "2026-12-05T10:00:00", "status": "DETECTED",
+        })
+        self.assertEqual(r1.status_code, 200)
+        self.assertTrue(r1.json()["accepted"])
+        self.assertEqual(r1.json()["ir_entry_event"], 1)
+
+        r2 = self.client.post("/events/ir", json={
+            "event_id": 102, "event_type": "ENTRY", "sensor_id": "IR_ENTRY_01",
+            "timestamp": "2026-12-05T10:00:00.400", "status": "DETECTED",
+        })
+        self.assertEqual(r2.status_code, 200)
+        self.assertFalse(r2.json()["accepted"])
+        self.assertEqual(r2.json()["debounced_total"], 1)
+
+    def test_edge_telemetry_endpoint(self) -> None:
+        payload = {
+            "device_id": "ESP32_MAIN_01",
+            "camera_id": "CAM_01",
+            "occupied_count": 2,
+            "total_slots": 6,
+            "valid": True,
+            "system_state": "NORMAL",
+            "parking_status": "TERSEDIA",
+            "emergency": False,
+            "gate_open": False,
+            "ir_entry_event": 1,
+            "ir_exit_event": 0,
+            "slots": [
+                {"slot_id": "A01", "output": "EMPTY", "system_state": "NORMAL"},
+                {"slot_id": "A02", "output": "OCCUPIED", "system_state": "NORMAL"},
+            ],
+        }
+        r = self.client.post("/telemetry/edge", json=payload)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["received"])
+        self.assertEqual(r.json()["occupied_count"], 2)
+
+        latest = self.client.get("/telemetry/latest", params={"device_id": "ESP32_MAIN_01"})
+        self.assertEqual(latest.status_code, 200)
+        self.assertEqual(latest.json()["system_state"], "NORMAL")
+
+
+if __name__ == "__main__":
+    unittest.main()

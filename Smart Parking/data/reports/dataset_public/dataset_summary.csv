@@ -1,0 +1,7 @@
+split,label,count,brightness_min,brightness_mean,brightness_max
+train,EMPTY,3000,0.0,102.2,199.5
+train,OCCUPIED,3000,0.0,102.5,210.7
+validation,EMPTY,1000,0.0,105.5,169.3
+validation,OCCUPIED,1000,2.1,108.0,195.7
+test,EMPTY,600,0.0,102.2,196.8
+test,OCCUPIED,600,0.1,100.5,220.7
