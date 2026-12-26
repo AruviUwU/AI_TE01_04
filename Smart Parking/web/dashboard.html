@@ -6,36 +6,36 @@
   <title>Smart Parking Monitor</title>
   <style>
     :root {
-      /* Soft charcoal-slate palette: gelap lembut tanpa hitam pekat (preferensi pengguna) */
+      /* Palet Soft-Dark: gelap lembut nyaman di mata (preferensi pengguna) */
       --bg-canvas: #20242b;
       --bg-panel: #272c35;
       --bg-inset: #1b1f26;
-      --bg-hover: #2f3641;
-      --border: #38404d;
-      --border-strong: #4a5465;
+      --bg-hover: #303744;
+      --border: #3a4252;
+      --border-control: #6d7a8f;
+      --border-control-inset: #677387;
 
       --text-primary: #eef2f6;
       --text-secondary: #b5bfc9;
-      --text-muted: #93a0ae;
 
-      /* Palet semantik parkir: 2 warna inti (kosong/terisi) + 1 aksen amber */
+      /* Palet semantik parkir: 2 warna status utama (Kosong / Terisi) + 1 aksen amber */
       --empty-solid: #2bb673;
       --empty-text: #7ce6b0;
       --empty-bg: rgba(43, 182, 115, 0.14);
-      --empty-border: rgba(43, 182, 115, 0.45);
+      --empty-border: rgba(43, 182, 115, 0.55);
 
       --occ-solid: #e05a4f;
       --occ-text: #ff9f96;
       --occ-bg: rgba(224, 90, 79, 0.14);
-      --occ-border: rgba(224, 90, 79, 0.45);
+      --occ-border: rgba(224, 90, 79, 0.55);
 
       --accent-amber: #e5a93b;
       --accent-amber-text: #f6ca73;
       --accent-amber-bg: rgba(229, 169, 59, 0.14);
-      --accent-amber-border: rgba(229, 169, 59, 0.48);
+      --accent-amber-border: rgba(229, 169, 59, 0.55);
 
-      --radius-panel: 10px;
-      --radius-control: 6px;
+      --radius-panel: 12px;
+      --radius-control: 8px;
       --focus-ring: 0 0 0 2px #20242b, 0 0 0 4px #e5a93b;
       --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     }
@@ -59,15 +59,22 @@
     }
 
     button:focus-visible,
+    input:focus-visible,
     [tabindex]:focus-visible {
       outline: none;
       box-shadow: var(--focus-ring);
     }
 
+    /* Header ringkas 3 zona: Brand + Switcher Tampilan + Kontrol Live */
     .topbar {
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
+      padding: 12px 24px;
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -77,23 +84,17 @@
 
     .brand-group {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       gap: 12px;
       flex-wrap: wrap;
     }
 
     .brand-title {
       margin: 0;
-      font-size: 1.15rem;
+      font-size: clamp(1.05rem, 1.5vw, 1.2rem);
       font-weight: 700;
       letter-spacing: -0.01em;
       color: var(--text-primary);
-    }
-
-    .brand-meta {
-      font-size: 0.875rem;
-      color: var(--text-secondary);
-      font-variant-numeric: tabular-nums;
     }
 
     .status-chip {
@@ -102,11 +103,12 @@
       gap: 7px;
       font-size: 0.8125rem;
       font-weight: 600;
-      padding: 4px 10px;
-      border-radius: var(--radius-control);
-      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-control);
       background: var(--bg-inset);
       color: var(--text-secondary);
+      white-space: nowrap;
     }
 
     .status-chip.ok {
@@ -127,6 +129,7 @@
       background: var(--occ-bg);
     }
 
+    /* Satu-satunya dot status pada seluruh halaman (indikator koneksi live) */
     .dot {
       width: 8px;
       height: 8px;
@@ -135,7 +138,42 @@
       flex-shrink: 0;
     }
 
-    .actions {
+    /* Segmented switcher utama: Beranda Parkir vs Teknis & Pengaturan */
+    .view-nav {
+      display: inline-flex;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .nav-tab {
+      min-height: 44px;
+      padding: 0 16px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text-primary);
+      background: var(--bg-hover);
+    }
+
+    .nav-tab[aria-selected="true"] {
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      border-color: var(--border-control);
+    }
+
+    .header-controls {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -144,9 +182,9 @@
 
     .btn {
       min-height: 44px;
-      padding: 0 14px;
+      padding: 0 15px;
       border-radius: var(--radius-control);
-      border: 1px solid var(--border-strong);
+      border: 1px solid var(--border-control);
       background: var(--bg-inset);
       color: var(--text-primary);
       font: inherit;
@@ -162,11 +200,15 @@
 
     .btn:hover:not(:disabled) {
       background: var(--bg-hover);
-      border-color: #606c80;
+      border-color: #8896ad;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
     }
 
     .btn:disabled {
-      opacity: 0.55;
+      opacity: 0.5;
       cursor: not-allowed;
     }
 
@@ -187,15 +229,25 @@
       color: var(--empty-text);
     }
 
+    .btn-danger-subtle {
+      border-color: var(--occ-border);
+      color: var(--occ-text);
+    }
+
+    .btn-danger-subtle:hover:not(:disabled) {
+      background: var(--occ-bg);
+      border-color: var(--occ-solid);
+    }
+
     .shell {
-      max-width: 1320px;
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 20px 24px 36px;
+      padding: 20px 24px 40px;
     }
 
     .alert-bar {
       display: none;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
       padding: 12px 16px;
       border-radius: var(--radius-panel);
       border: 1px solid var(--occ-border);
@@ -218,43 +270,299 @@
       color: var(--accent-amber-text);
     }
 
-    .workspace {
-      display: grid;
-      grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
-      gap: 20px;
-      align-items: start;
-    }
-
     .panel {
       background: var(--bg-panel);
       border: 1px solid var(--border);
       border-radius: var(--radius-panel);
-      padding: 18px 20px;
+      padding: 20px;
     }
 
     .panel-head {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
-      gap: 12px;
+      align-items: center;
+      gap: 10px 16px;
       flex-wrap: wrap;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
 
     .panel-title {
       margin: 0;
-      font-size: 1rem;
+      font-size: 1.02rem;
       font-weight: 700;
       color: var(--text-primary);
     }
 
     .panel-sub {
-      font-size: 0.8125rem;
+      font-size: 0.84rem;
       color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
     }
 
-    /* Frame kamera ESP32-CAM */
+    /* Ringkasan ketersediaan utama di atas Beranda Parkir */
+    .hero-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px 24px;
+    }
+
+    .hero-main {
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-headline {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+    }
+
+    .hero-count {
+      font-size: clamp(1.75rem, 3vw, 2.35rem);
+      font-weight: 700;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      color: var(--empty-text);
+    }
+
+    .hero-count.full {
+      color: var(--occ-text);
+    }
+
+    .hero-count.waiting {
+      color: var(--text-primary);
+    }
+
+    .hero-sub {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+    }
+
+    .capacity-track {
+      margin-top: 12px;
+      width: 100%;
+      max-width: 480px;
+      height: 10px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .capacity-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--empty-solid);
+      border-radius: 999px;
+      transition: width 220ms ease, background-color 220ms ease;
+    }
+
+    .capacity-fill.busy {
+      background: var(--accent-amber);
+    }
+
+    .capacity-fill.full {
+      background: var(--occ-solid);
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .hero-time {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Tata letak 2 kolom utama: Peta Petak Parkir (kiri) + Tampilan Kamera (kanan) */
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 2px solid transparent;
+    }
+
+    .legend-swatch.empty {
+      background: var(--empty-bg);
+      border-color: var(--empty-solid);
+    }
+
+    .legend-swatch.occupied {
+      background: var(--occ-bg);
+      border-color: var(--occ-solid);
+    }
+
+    /* Peta Petak Parkir visual (bebas kartu yatim) */
+    .bay-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .bay-grid.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .bay-grid.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .bay-grid.cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .bay-stall {
+      position: relative;
+      background: var(--bg-inset);
+      border: 1.5px solid var(--border-control-inset);
+      border-top: 4px solid var(--border-control-inset);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: left;
+      color: var(--text-primary);
+      cursor: pointer;
+      min-height: 124px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      font: inherit;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .bay-stall:hover {
+      background: var(--bg-hover);
+    }
+
+    .bay-stall.empty {
+      border-color: var(--empty-border);
+      border-top-color: var(--empty-solid);
+    }
+
+    .bay-stall.occupied {
+      border-color: var(--occ-border);
+      border-top-color: var(--occ-solid);
+    }
+
+    .bay-stall.uncertain {
+      border-color: var(--accent-amber-border);
+      border-top-color: var(--accent-amber);
+    }
+
+    .bay-stall.selected {
+      box-shadow: 0 0 0 2px var(--text-primary);
+    }
+
+    .bay-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bay-id {
+      font-size: 0.98rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bay-badge {
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-panel);
+    }
+
+    .bay-stall.empty .bay-badge {
+      color: var(--empty-text);
+      background: var(--empty-bg);
+    }
+
+    .bay-stall.occupied .bay-badge {
+      color: var(--occ-text);
+      background: var(--occ-bg);
+    }
+
+    .bay-stall.uncertain .bay-badge {
+      color: var(--accent-amber-text);
+      background: var(--accent-amber-bg);
+    }
+
+    .bay-icon-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 36px;
+    }
+
+    .bay-icon {
+      width: 44px;
+      height: 28px;
+    }
+
+    .bay-stall.empty .bay-icon { color: var(--empty-text); }
+    .bay-stall.occupied .bay-icon { color: var(--occ-text); }
+    .bay-stall.uncertain .bay-icon { color: var(--accent-amber-text); }
+
+    .bay-conf {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .slot-detail {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      justify-content: space-between;
+    }
+
+    .slot-detail strong {
+      color: var(--text-primary);
+    }
+
+    /* Kamera & Dock Aksi Bersih di Bawah Foto */
     .camera-stage {
       position: relative;
       background: var(--bg-inset);
@@ -286,18 +594,76 @@
       z-index: 4;
     }
 
+    .camera-empty {
+      padding: 24px;
+      text-align: center;
+      max-width: 380px;
+    }
+
+    .camera-empty h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--text-primary);
+    }
+
+    .camera-empty p {
+      margin: 0 0 16px;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+    }
+
+    .cam-dock {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .cam-dock-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .cam-dock-actions .btn {
+      flex: 1 1 160px;
+    }
+
+    /* Panel Editor Kotak Slot (muncul menggantikan cam-dock saat aktif) */
     .roi-toolbar {
-      margin-top: 12px;
-      padding: 12px 14px;
+      margin-top: 14px;
+      padding: 14px 16px;
       background: var(--bg-inset);
       border: 1px solid var(--accent-amber-border);
       border-radius: var(--radius-control);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
-    .roi-toolbar-row {
+    .roi-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px 12px;
+    }
+
+    .roi-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--accent-amber-text);
+    }
+
+    .roi-hint {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .roi-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -312,20 +678,26 @@
       gap: 8px;
     }
 
+    .roi-divider {
+      height: 1px;
+      background: var(--border);
+      width: 100%;
+    }
+
     .roi-field {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.8125rem;
+      font-size: 0.82rem;
       color: var(--text-secondary);
     }
 
     .roi-input {
       min-height: 44px;
-      width: 66px;
+      width: 68px;
       padding: 0 10px;
       border-radius: var(--radius-control);
-      border: 1px solid var(--border-strong);
+      border: 1px solid var(--border-control);
       background: var(--bg-panel);
       color: var(--text-primary);
       font: inherit;
@@ -335,175 +707,41 @@
     }
 
     .roi-input.slot-id-input {
-      width: 84px;
+      width: 86px;
       text-transform: uppercase;
     }
 
-    .roi-input:focus-visible {
-      outline: none;
-      box-shadow: var(--focus-ring);
-    }
-
     .roi-input:disabled {
-      opacity: 0.5;
+      opacity: 0.45;
       cursor: not-allowed;
     }
 
-    .roi-hint {
-      font-size: 0.8125rem;
-      color: var(--text-secondary);
-    }
-
-    .camera-empty {
-      padding: 24px;
-      text-align: center;
-      max-width: 380px;
-    }
-
-    .camera-empty h3 {
-      margin: 0 0 6px;
-      font-size: 0.95rem;
-      color: var(--text-primary);
-    }
-
-    .camera-empty p {
-      margin: 0 0 14px;
-      font-size: 0.85rem;
-      color: var(--text-secondary);
-    }
-
-    /* Motif identik Smart Parking: peta petak parkir (stall markings) */
-    .bay-section {
-      margin-top: 18px;
-    }
-
-    .bay-grid {
+    /* Tampilan 2: Teknis & Pengaturan */
+    .tech-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
     }
 
-    .bay-stall {
-      position: relative;
-      background: var(--bg-inset);
-      border: 2px solid var(--border);
-      border-top-width: 4px;
-      border-radius: 6px;
-      padding: 12px 10px;
-      text-align: left;
-      color: var(--text-primary);
-      cursor: pointer;
-      min-height: 92px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      font: inherit;
-      transition: background-color 120ms ease, border-color 120ms ease;
+    .tech-full {
+      grid-column: 1 / -1;
     }
 
-    .bay-stall:hover {
-      background: var(--bg-hover);
-    }
-
-    .bay-stall.empty {
-      border-color: var(--empty-border);
-      border-top-color: var(--empty-solid);
-    }
-
-    .bay-stall.occupied {
-      border-color: var(--occ-border);
-      border-top-color: var(--occ-solid);
-    }
-
-    .bay-stall.uncertain {
-      border-color: var(--accent-amber-border);
-      border-top-color: var(--accent-amber);
-    }
-
-    .bay-stall.selected {
-      box-shadow: 0 0 0 2px var(--text-primary);
-    }
-
-    .bay-id {
-      font-size: 1rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .bay-state {
-      font-size: 0.8rem;
-      font-weight: 700;
-      margin-top: 4px;
-    }
-
-    .bay-stall.empty .bay-state { color: var(--empty-text); }
-    .bay-stall.occupied .bay-state { color: var(--occ-text); }
-    .bay-stall.uncertain .bay-state { color: var(--accent-amber-text); }
-
-    .bay-conf {
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-      font-variant-numeric: tabular-nums;
-      margin-top: 6px;
-    }
-
-    .slot-detail {
-      margin-top: 12px;
-      padding: 12px 14px;
-      background: var(--bg-inset);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-control);
-      font-size: 0.85rem;
-      color: var(--text-secondary);
+    .chip-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px 20px;
-      justify-content: space-between;
-    }
-
-    .slot-detail strong {
-      color: var(--text-primary);
-    }
-
-    /* Kolom kanan: komposisi bervariasi sesuai data nyata */
-    .side-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    .occupancy-hero {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .occupancy-figure {
-      font-size: 2.15rem;
-      font-weight: 700;
-      line-height: 1.1;
-      font-variant-numeric: tabular-nums;
-      color: var(--text-primary);
-    }
-
-    .occupancy-caption {
-      font-size: 0.875rem;
-      color: var(--text-secondary);
-      margin-top: 4px;
+      gap: 8px;
+      margin-bottom: 14px;
     }
 
     .kv-list {
-      margin: 14px 0 0;
+      margin: 0;
       padding: 0;
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 10px;
     }
 
     .kv-list li {
@@ -512,6 +750,13 @@
       align-items: center;
       gap: 12px;
       font-size: 0.875rem;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kv-list li:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
     }
 
     .kv-label {
@@ -526,18 +771,24 @@
       word-break: break-word;
     }
 
+    .tech-note {
+      margin: 0 0 14px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
     .ir-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
 
     .ir-box {
       background: var(--bg-inset);
       border: 1px solid var(--border);
       border-radius: var(--radius-control);
-      padding: 10px 12px;
+      padding: 12px;
     }
 
     .ir-box.active {
@@ -546,14 +797,14 @@
     }
 
     .ir-box-label {
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       color: var(--text-secondary);
     }
 
     .ir-box-val {
       font-size: 1rem;
       font-weight: 700;
-      margin-top: 2px;
+      margin-top: 4px;
       color: var(--text-primary);
     }
 
@@ -563,26 +814,26 @@
 
     .ir-actions {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
     }
 
     .ir-actions .btn {
-      flex: 1 1 140px;
+      flex: 1 1 150px;
     }
 
-    /* Tabs riwayat nyata */
-    .tabs {
+    .sub-tabs {
       display: flex;
-      gap: 6px;
+      gap: 8px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 12px;
-      padding-bottom: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      flex-wrap: wrap;
     }
 
-    .tab-btn {
-      min-height: 40px;
-      padding: 0 12px;
+    .sub-tab-btn {
+      min-height: 44px;
+      padding: 0 14px;
       border: 1px solid transparent;
       border-radius: var(--radius-control);
       background: transparent;
@@ -593,15 +844,15 @@
       cursor: pointer;
     }
 
-    .tab-btn:hover {
+    .sub-tab-btn:hover {
       color: var(--text-primary);
       background: var(--bg-hover);
     }
 
-    .tab-btn[aria-selected="true"] {
+    .sub-tab-btn[aria-selected="true"] {
       color: var(--text-primary);
       background: var(--bg-inset);
-      border-color: var(--border-strong);
+      border-color: var(--border-control);
     }
 
     .table-wrap {
@@ -612,12 +863,12 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.825rem;
+      font-size: 0.85rem;
       font-variant-numeric: tabular-nums;
     }
 
     th, td {
-      padding: 8px 8px;
+      padding: 10px 10px;
       text-align: left;
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
@@ -633,78 +884,178 @@
     }
 
     .empty-msg {
-      padding: 18px 12px;
+      padding: 20px 14px;
       text-align: center;
       color: var(--text-secondary);
-      font-size: 0.85rem;
+      font-size: 0.875rem;
       background: var(--bg-inset);
-      border: 1px dashed var(--border);
+      border: 1px dashed var(--border-control);
       border-radius: var(--radius-control);
     }
 
-    @media (max-width: 960px) {
-      .workspace {
+    /* Breakpoint menengah (tablet & laptop kecil: 641px - 1024px) */
+    @media (max-width: 1024px) {
+      .main-grid {
         grid-template-columns: 1fr;
       }
-      .topbar, .shell {
-        padding-left: 16px;
-        padding-right: 16px;
+      .tech-grid {
+        grid-template-columns: 1fr;
+      }
+      .hero-meta {
+        align-items: flex-start;
+      }
+    }
+
+    /* Breakpoint mobile (<= 640px): skala rapat, navigasi lebar penuh, 2 kolom petak parkir */
+    @media (max-width: 640px) {
+      .topbar {
+        padding: 12px 14px;
+      }
+      .topbar-inner {
+        gap: 10px;
+      }
+      .view-nav {
+        width: 100%;
+      }
+      .nav-tab {
+        flex: 1 1 50%;
+        padding: 0 10px;
+        font-size: 0.84rem;
+      }
+      .header-controls {
+        width: 100%;
+      }
+      .header-controls .btn {
+        flex: 1 1 130px;
+      }
+      .shell {
+        padding: 14px 14px 32px;
+      }
+      .hero-card,
+      .panel {
+        padding: 16px;
+      }
+      .bay-grid,
+      .bay-grid.cols-3,
+      .bay-grid.cols-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .bay-stall {
+        min-height: 112px;
+        padding: 10px;
+      }
+      .ir-row {
+        grid-template-columns: 1fr;
+      }
+      .roi-row .btn {
+        flex: 1 1 auto;
       }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand-group">
-      <h1 class="brand-title">Smart Parking Monitor</h1>
-      <span class="brand-meta" id="cameraMeta">Memuat status server...</span>
-      <span class="status-chip" id="apiChip"><span class="dot" aria-hidden="true"></span><span id="apiChipText">Menghubungkan</span></span>
-      <span class="status-chip" id="sbChip"><span id="sbChipText">Supabase: cek...</span></span>
-    </div>
-    <div class="actions">
-      <button type="button" class="btn btn-primary" id="btnCapture">Ambil Frame ESP32-CAM</button>
-      <button type="button" class="btn btn-toggle" id="btnLiveScan" aria-pressed="false">Live Scan: Mati</button>
-      <button type="button" class="btn btn-toggle" id="btnAuto" aria-pressed="false">Auto Refresh 2 dtk: Mati</button>
-      <button type="button" class="btn" id="btnRefresh">Muat Ulang</button>
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <h1 class="brand-title">Smart Parking</h1>
+        <span class="status-chip" id="apiChip"><span class="dot" aria-hidden="true"></span><span id="apiChipText">Menghubungkan</span></span>
+      </div>
+
+      <nav class="view-nav" role="tablist" aria-label="Pilihan tampilan dashboard">
+        <button type="button" class="nav-tab" role="tab" id="navMain" aria-selected="true" aria-controls="viewMain">Beranda Parkir</button>
+        <button type="button" class="nav-tab" role="tab" id="navTech" aria-selected="false" aria-controls="viewTech">Teknis &amp; Pengaturan</button>
+      </nav>
+
+      <div class="header-controls">
+        <button type="button" class="btn btn-toggle" id="btnAuto" aria-pressed="true">Live: Aktif</button>
+        <button type="button" class="btn" id="btnRefresh">Segarkan</button>
+      </div>
     </div>
   </header>
 
   <main class="shell">
     <div class="alert-bar" id="alertBar" role="status" aria-live="polite">
       <span id="alertText"></span>
-      <button type="button" class="btn" id="btnDismissAlert" style="min-height:36px;padding:0 10px;">Tutup</button>
+      <button type="button" class="btn" id="btnDismissAlert">Tutup</button>
     </div>
 
-    <div class="workspace">
-      <section class="panel" aria-label="Kamera dan Peta Slot Parkir">
-        <div class="panel-head">
-          <div>
-            <h2 class="panel-title">Tangkapan Kamera &amp; Peta Slot</h2>
-            <span class="panel-sub" id="obsMeta">Belum ada observasi</span>
+    <input type="file" id="fileUploadInput" accept="image/*" hidden>
+
+    <!-- TAMPILAN 1: BERANDA PARKIR (RAMAH PENGGUNA) -->
+    <div id="viewMain" role="tabpanel" aria-labelledby="navMain">
+      <section class="hero-card" aria-label="Ringkasan ketersediaan parkir">
+        <div class="hero-main">
+          <div class="hero-headline">
+            <span class="hero-count waiting" id="heroCount">Memuat slot...</span>
+            <span class="hero-sub" id="heroSub">Memeriksa kondisi area parkir saat ini</span>
           </div>
-          <div class="actions">
-            <input type="file" id="fileUploadInput" accept="image/*" hidden>
-            <button type="button" class="btn" id="btnUploadFrame">Upload &amp; Prediksi</button>
-            <button type="button" class="btn btn-toggle" id="btnEditRoi" aria-pressed="false">Edit ROI</button>
-            <button type="button" class="btn" id="btnAutoRoi">Auto-Detect ROI</button>
+          <div class="capacity-track" role="progressbar" id="capacityBar" aria-label="Tingkat keterisian parkir" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="capacity-fill" id="capacityFill"></div>
           </div>
         </div>
-
-        <div class="camera-stage" id="cameraStage">
-          <img id="cameraImg" alt="Frame terbaru ESP32-CAM dengan kotak ROI okupansi slot parkir">
-          <canvas id="roiCanvas" class="roi-canvas" hidden aria-label="Kanvas editor kotak ROI slot parkir"></canvas>
-          <div class="camera-empty" id="cameraEmpty">
-            <h3>Belum ada frame di sesi server ini</h3>
-            <p id="cameraEmptyText">Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.</p>
-            <button type="button" class="btn btn-primary" id="btnCaptureEmpty">Ambil Frame Sekarang</button>
-          </div>
+        <div class="hero-meta">
+          <span class="status-chip" id="heroBadge">Menunggu data</span>
+          <span class="hero-time" id="heroUpdated">Belum ada pembaruan</span>
         </div>
+      </section>
 
-        <div class="roi-toolbar" id="roiToolbar" hidden>
-          <div class="roi-toolbar-row">
-            <div class="roi-group">
-              <button type="button" class="btn btn-toggle" id="btnRoiModeDraw" aria-pressed="true">Gambar Slot</button>
-              <button type="button" class="btn btn-toggle" id="btnRoiModeGrid" aria-pressed="false">Grid Cepat</button>
+      <div class="main-grid">
+        <section class="panel" aria-label="Peta petak parkir">
+          <div class="panel-head">
+            <h2 class="panel-title">Peta Petak Parkir</h2>
+            <div class="legend" aria-label="Keterangan warna">
+              <span class="legend-item"><span class="legend-swatch empty" aria-hidden="true"></span>Kosong</span>
+              <span class="legend-item"><span class="legend-swatch occupied" aria-hidden="true"></span>Terisi</span>
+            </div>
+          </div>
+
+          <div class="bay-grid cols-3" id="bayGrid" role="list"></div>
+
+          <div class="slot-detail" id="slotDetail">
+            <span>Pilih salah satu petak parkir di atas untuk melihat rincian statusnya.</span>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Tampilan kamera langsung">
+          <div class="panel-head">
+            <h2 class="panel-title">Tampilan Kamera</h2>
+            <span class="panel-sub" id="camStatusText">Menunggu foto kamera</span>
+          </div>
+
+          <div class="camera-stage" id="cameraStage">
+            <img id="cameraImg" alt="Foto area parkir terbaru beserta tanda kotak slot">
+            <canvas id="roiCanvas" class="roi-canvas" hidden aria-label="Area gambar kotak slot parkir"></canvas>
+            <div class="camera-empty" id="cameraEmpty">
+              <h3>Belum ada foto dari kamera</h3>
+              <p id="cameraEmptyText">Nyalakan ESP32-CAM atau unggah foto area parkir untuk mulai memantau petak secara otomatis.</p>
+              <button type="button" class="btn btn-primary" id="btnCaptureEmpty">Unggah Foto Parkir</button>
+            </div>
+          </div>
+
+          <!-- Dock tombol bersih di bawah foto (hanya 2-3 tombol inti, tersembunyi saat editor dibuka) -->
+          <div class="cam-dock" id="camDock">
+            <div class="cam-dock-actions">
+              <button type="button" class="btn btn-primary" id="btnCapture" hidden>Ambil Foto Kamera</button>
+              <button type="button" class="btn btn-toggle" id="btnLiveScan" aria-pressed="false" hidden>Scan Live: Mati</button>
+              <button type="button" class="btn btn-primary" id="btnEditRoi">Atur Kotak Slot</button>
+              <button type="button" class="btn" id="btnUploadFrame">Unggah Foto</button>
+            </div>
+          </div>
+
+          <!-- Panel Atur Kotak Slot (semua alat kalibrasi berkumpul rapi di satu tempat) -->
+          <div class="roi-toolbar" id="roiToolbar" hidden>
+            <div class="roi-header">
+              <span class="roi-title">Atur Kotak Slot Parkir</span>
+              <span class="roi-hint" id="roiHint">Seret di foto untuk membuat kotak. Klik kotak untuk geser atau ubah ukuran.</span>
+            </div>
+
+            <div class="roi-row">
+              <div class="roi-group">
+                <button type="button" class="btn btn-toggle" id="btnRoiModeDraw" aria-pressed="true">Gambar Manual</button>
+                <button type="button" class="btn btn-toggle" id="btnRoiModeGrid" aria-pressed="false">Buat Grid Cepat</button>
+                <button type="button" class="btn" id="btnAutoRoi">Deteksi Otomatis</button>
+              </div>
               <div class="roi-group" id="roiGridOpts" hidden>
                 <label class="roi-field" for="roiGridRows">Baris
                   <input type="number" class="roi-input" id="roiGridRows" min="1" max="6" value="1">
@@ -714,124 +1065,141 @@
                 </label>
               </div>
             </div>
-            <span class="roi-hint" id="roiHint">Seret di foto untuk membuat kotak slot. Klik kotak untuk geser atau ubah ukuran.</span>
-          </div>
-          <div class="roi-toolbar-row">
-            <div class="roi-group">
-              <label class="roi-field" for="roiSlotName">Slot
-                <input type="text" class="roi-input slot-id-input" id="roiSlotName" maxlength="10" placeholder="A01" disabled>
-              </label>
-              <button type="button" class="btn" id="btnRoiDelete" disabled>Hapus Slot</button>
-              <button type="button" class="btn" id="btnRoiUndo" disabled>Undo</button>
-              <button type="button" class="btn" id="btnRoiClear">Kosongkan</button>
-            </div>
-            <div class="roi-group">
-              <button type="button" class="btn" id="btnRoiCancel">Batal</button>
-              <button type="button" class="btn btn-primary" id="btnRoiSave">Simpan &amp; Prediksi</button>
-            </div>
-          </div>
-        </div>
 
-        <div class="bay-section">
-          <div class="panel-head" style="margin-bottom:10px;">
-            <h2 class="panel-title">Status Petak Parkir</h2>
-            <span class="panel-sub">Klik petak untuk melihat detail validasi</span>
-          </div>
-          <div class="bay-grid" id="bayGrid" role="list"></div>
-          <div class="slot-detail" id="slotDetail">
-            <span>Pilih salah satu slot parkir di atas untuk melihat detail confidence Cloud AI dan status Edge AI.</span>
-          </div>
-        </div>
-      </section>
+            <div class="roi-divider" aria-hidden="true"></div>
 
-      <aside class="side-stack">
-        <section class="panel" aria-label="Ringkasan Okupansi dan Kesehatan Sistem">
-          <div class="occupancy-hero">
-            <div>
-              <div class="occupancy-figure" id="occFigure">-- / --</div>
-              <div class="occupancy-caption" id="occCaption">Menunggu data observasi</div>
+            <div class="roi-row">
+              <div class="roi-group">
+                <label class="roi-field" for="roiSlotName">Nama Slot
+                  <input type="text" class="roi-input slot-id-input" id="roiSlotName" maxlength="10" placeholder="A01" disabled>
+                </label>
+                <button type="button" class="btn btn-danger-subtle" id="btnRoiDelete" disabled>Hapus</button>
+                <button type="button" class="btn" id="btnRoiUndo" disabled>Undo</button>
+                <button type="button" class="btn" id="btnRoiClear">Reset</button>
+              </div>
+              <div class="roi-group">
+                <button type="button" class="btn" id="btnRoiCancel">Batal</button>
+                <button type="button" class="btn btn-primary" id="btnRoiSave">Simpan &amp; Terapkan</button>
+              </div>
             </div>
-            <span class="status-chip" id="sysChip"><span id="sysChipText">SISTEM: --</span></span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- TAMPILAN 2: TEKNIS & PENGATURAN (DETAIL AI, SENSOR IR, & RIWAYAT) -->
+    <div id="viewTech" role="tabpanel" aria-labelledby="navTech" hidden>
+      <div class="tech-grid">
+        <section class="panel" aria-label="Status sistem dan model AI">
+          <div class="panel-head">
+            <h2 class="panel-title">Status Sistem &amp; Cloud AI</h2>
+            <span class="panel-sub" id="cameraMeta">Memuat status...</span>
+          </div>
+
+          <div class="chip-row">
+            <span class="status-chip" id="sbChip"><span id="sbChipText">Supabase: cek...</span></span>
+            <span class="status-chip" id="sysChip"><span id="sysChipText">Sistem: cek...</span></span>
           </div>
 
           <ul class="kv-list">
             <li><span class="kv-label">Model Cloud AI</span><span class="kv-value" id="kvModel">--</span></li>
             <li><span class="kv-label">Latensi Inferensi</span><span class="kv-value" id="kvLatency">--</span></li>
-            <li><span class="kv-label">Kalibrasi ROI</span><span class="kv-value" id="kvRoi">--</span></li>
+            <li><span class="kv-label">ID Observasi Terakhir</span><span class="kv-value" id="kvObsId">--</span></li>
+            <li><span class="kv-label">Kalibrasi Area Slot</span><span class="kv-value" id="kvRoi">--</span></li>
             <li><span class="kv-label">Telemetri ESP32 FreeRTOS</span><span class="kv-value" id="kvEdge">Menunggu koneksi ESP32</span></li>
-            <li><span class="kv-label">Status Gerbang</span><span class="kv-value" id="kvGate">--</span></li>
+            <li><span class="kv-label">Status Gerbang</span><span class="kv-value" id="kvGate">Belum ada telemetri</span></li>
           </ul>
         </section>
 
-        <section class="panel" aria-label="Sensor IR dan Uji Debounce">
+        <section class="panel" aria-label="Sensor gerbang IR dan simulasi uji">
           <div class="panel-head">
-            <h2 class="panel-title">Event Sensor IR (Jalur Masuk &amp; Keluar)</h2>
+            <h2 class="panel-title">Sensor Gerbang (IR Masuk &amp; Keluar)</h2>
             <span class="panel-sub" id="irStats">Diterima: 0 | Debounce: 0</span>
           </div>
+
+          <p class="tech-note">Sensor IR di gerbang memvalidasi kendaraan masuk dan keluar (jendela aktif 30 detik, filter debounce 2 detik).</p>
+
           <div class="ir-row">
             <div class="ir-box" id="irEntryBox">
-              <div class="ir-box-label">Jalur Masuk (window 30 dtk)</div>
+              <div class="ir-box-label">Gerbang Masuk</div>
               <div class="ir-box-val" id="irEntryVal">Tidak aktif (0)</div>
             </div>
             <div class="ir-box" id="irExitBox">
-              <div class="ir-box-label">Jalur Keluar (window 30 dtk)</div>
+              <div class="ir-box-label">Gerbang Keluar</div>
               <div class="ir-box-val" id="irExitVal">Tidak aktif (0)</div>
             </div>
           </div>
+
           <div class="ir-actions">
-            <button type="button" class="btn" id="btnSimEntry">Uji IR Masuk</button>
-            <button type="button" class="btn" id="btnSimExit">Uji IR Keluar</button>
+            <button type="button" class="btn" id="btnSimEntry">Simulasi IR Masuk</button>
+            <button type="button" class="btn" id="btnSimExit">Simulasi IR Keluar</button>
           </div>
         </section>
 
-        <section class="panel" aria-label="Riwayat Observasi dan Event IR">
-          <div class="tabs" role="tablist">
-            <button type="button" class="tab-btn" role="tab" id="tabObs" aria-selected="true" aria-controls="panelObs">Riwayat Kamera</button>
-            <button type="button" class="tab-btn" role="tab" id="tabIr" aria-selected="false" aria-controls="panelIr">Riwayat Event IR</button>
+        <section class="panel tech-full" aria-label="Riwayat deteksi kamera dan event IR">
+          <div class="sub-tabs" role="tablist">
+            <button type="button" class="sub-tab-btn" role="tab" id="tabObs" aria-selected="true" aria-controls="panelObs">Riwayat Deteksi Kamera</button>
+            <button type="button" class="sub-tab-btn" role="tab" id="tabIr" aria-selected="false" aria-controls="panelIr">Riwayat Sensor IR</button>
           </div>
 
           <div id="panelObs" role="tabpanel" aria-labelledby="tabObs">
             <div class="table-wrap" id="obsTableWrap">
-              <div class="empty-msg">Memuat riwayat observasi kamera...</div>
+              <div class="empty-msg">Memuat riwayat deteksi kamera...</div>
             </div>
           </div>
 
           <div id="panelIr" role="tabpanel" aria-labelledby="tabIr" hidden>
             <div class="table-wrap" id="irTableWrap">
-              <div class="empty-msg">Memuat riwayat event IR...</div>
+              <div class="empty-msg">Memuat riwayat sensor IR...</div>
             </div>
           </div>
         </section>
-      </aside>
+      </div>
     </div>
   </main>
 
   <script>
     const ui = {
-      cameraMeta: document.getElementById("cameraMeta"),
       apiChip: document.getElementById("apiChip"),
       apiChipText: document.getElementById("apiChipText"),
-      sbChip: document.getElementById("sbChip"),
-      sbChipText: document.getElementById("sbChipText"),
-      btnCapture: document.getElementById("btnCapture"),
-      btnCaptureEmpty: document.getElementById("btnCaptureEmpty"),
-      btnLiveScan: document.getElementById("btnLiveScan"),
-      btnUploadFrame: document.getElementById("btnUploadFrame"),
-      fileUploadInput: document.getElementById("fileUploadInput"),
-      btnEditRoi: document.getElementById("btnEditRoi"),
-      btnAutoRoi: document.getElementById("btnAutoRoi"),
+      navMain: document.getElementById("navMain"),
+      navTech: document.getElementById("navTech"),
+      viewMain: document.getElementById("viewMain"),
+      viewTech: document.getElementById("viewTech"),
       btnAuto: document.getElementById("btnAuto"),
       btnRefresh: document.getElementById("btnRefresh"),
       alertBar: document.getElementById("alertBar"),
       alertText: document.getElementById("alertText"),
       btnDismissAlert: document.getElementById("btnDismissAlert"),
-      obsMeta: document.getElementById("obsMeta"),
+      fileUploadInput: document.getElementById("fileUploadInput"),
+
+      heroCount: document.getElementById("heroCount"),
+      heroSub: document.getElementById("heroSub"),
+      capacityBar: document.getElementById("capacityBar"),
+      capacityFill: document.getElementById("capacityFill"),
+      heroBadge: document.getElementById("heroBadge"),
+      heroUpdated: document.getElementById("heroUpdated"),
+
+      bayGrid: document.getElementById("bayGrid"),
+      slotDetail: document.getElementById("slotDetail"),
+      camStatusText: document.getElementById("camStatusText"),
       cameraStage: document.getElementById("cameraStage"),
       cameraImg: document.getElementById("cameraImg"),
       roiCanvas: document.getElementById("roiCanvas"),
+      cameraEmpty: document.getElementById("cameraEmpty"),
+      cameraEmptyText: document.getElementById("cameraEmptyText"),
+      btnCaptureEmpty: document.getElementById("btnCaptureEmpty"),
+
+      camDock: document.getElementById("camDock"),
+      btnCapture: document.getElementById("btnCapture"),
+      btnLiveScan: document.getElementById("btnLiveScan"),
+      btnEditRoi: document.getElementById("btnEditRoi"),
+      btnUploadFrame: document.getElementById("btnUploadFrame"),
+
       roiToolbar: document.getElementById("roiToolbar"),
       btnRoiModeDraw: document.getElementById("btnRoiModeDraw"),
       btnRoiModeGrid: document.getElementById("btnRoiModeGrid"),
+      btnAutoRoi: document.getElementById("btnAutoRoi"),
       roiGridOpts: document.getElementById("roiGridOpts"),
       roiGridRows: document.getElementById("roiGridRows"),
       roiGridCols: document.getElementById("roiGridCols"),
@@ -842,16 +1210,15 @@
       btnRoiClear: document.getElementById("btnRoiClear"),
       btnRoiCancel: document.getElementById("btnRoiCancel"),
       btnRoiSave: document.getElementById("btnRoiSave"),
-      cameraEmpty: document.getElementById("cameraEmpty"),
-      cameraEmptyText: document.getElementById("cameraEmptyText"),
-      bayGrid: document.getElementById("bayGrid"),
-      slotDetail: document.getElementById("slotDetail"),
-      occFigure: document.getElementById("occFigure"),
-      occCaption: document.getElementById("occCaption"),
+
+      cameraMeta: document.getElementById("cameraMeta"),
+      sbChip: document.getElementById("sbChip"),
+      sbChipText: document.getElementById("sbChipText"),
       sysChip: document.getElementById("sysChip"),
       sysChipText: document.getElementById("sysChipText"),
       kvModel: document.getElementById("kvModel"),
       kvLatency: document.getElementById("kvLatency"),
+      kvObsId: document.getElementById("kvObsId"),
       kvRoi: document.getElementById("kvRoi"),
       kvEdge: document.getElementById("kvEdge"),
       kvGate: document.getElementById("kvGate"),
@@ -870,6 +1237,30 @@
       irTableWrap: document.getElementById("irTableWrap"),
     };
 
+    const ICON_CAR =
+      '<svg class="bay-icon" viewBox="0 0 48 28" fill="none" aria-hidden="true">' +
+      '<rect x="5" y="6" width="38" height="16" rx="6" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2"/>' +
+      '<path d="M14 9h16l4 5-4 5H14l-3-5 3-5Z" fill="currentColor" fill-opacity="0.55"/>' +
+      '<line x1="11" y1="4" x2="17" y2="4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<line x1="31" y1="4" x2="37" y2="4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<line x1="11" y1="24" x2="17" y2="24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<line x1="31" y1="24" x2="37" y2="24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>' +
+      "</svg>";
+
+    const ICON_FREE =
+      '<svg class="bay-icon" viewBox="0 0 48 28" fill="none" aria-hidden="true">' +
+      '<rect x="7" y="4" width="34" height="20" rx="5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3"/>' +
+      '<path d="M18 14.5l4 4 8-8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>";
+
+    const ICON_WAIT =
+      '<svg class="bay-icon" viewBox="0 0 48 28" fill="none" aria-hidden="true">' +
+      '<rect x="7" y="4" width="34" height="20" rx="5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3"/>' +
+      '<circle cx="19" cy="14" r="1.8" fill="currentColor"/>' +
+      '<circle cx="24" cy="14" r="1.8" fill="currentColor"/>' +
+      '<circle cx="29" cy="14" r="1.8" fill="currentColor"/>' +
+      "</svg>";
+
     let lastState = null;
     let selectedSlot = null;
     let autoTimer = null;
@@ -877,16 +1268,17 @@
     let liveScanTimer = null;
     let uploadMode = "predict";
     let lastFrameObsId = null;
+    let isFetchingState = false;
     let simEventId = Math.floor(Date.now() / 1000) % 100000;
 
-    // State editor ROI interaktif langsung di browser
+    // State editor kotak slot interaktif
     const roiEditor = {
       active: false,
-      mode: "draw", // "draw" | "grid"
-      boxes: [],    // [{ id, x, y, w, h }] dalam koordinat piksel gambar asli
+      mode: "draw",
+      boxes: [],
       history: [],
       selectedIdx: -1,
-      drag: null,   // { type: "draw"|"grid"|"move"|"resize", startX, startY, curX, curY, origBox }
+      drag: null,
       natW: 640,
       natH: 480,
       scaleX: 1,
@@ -915,7 +1307,8 @@
 
     function setChip(el, textEl, tone, text) {
       el.className = "status-chip" + (tone ? " " + tone : "");
-      textEl.textContent = text;
+      if (textEl) textEl.textContent = text;
+      else el.textContent = text;
     }
 
     function formatTime(iso) {
@@ -925,6 +1318,23 @@
       return d.toLocaleTimeString("id-ID", { hour12: false });
     }
 
+    function stateLabelId(rawState) {
+      if (rawState === "EMPTY") return "Kosong";
+      if (rawState === "OCCUPIED") return "Terisi";
+      return "Menunggu";
+    }
+
+    function setActiveView(which) {
+      const isMain = which === "main";
+      ui.navMain.setAttribute("aria-selected", String(isMain));
+      ui.navTech.setAttribute("aria-selected", String(!isMain));
+      ui.viewMain.hidden = !isMain;
+      ui.viewTech.hidden = isMain;
+      if (isMain && roiEditor.active) {
+        requestAnimationFrame(layoutRoiCanvas);
+      }
+    }
+
     function renderSelectedSlotDetail() {
       if (!lastState || !selectedSlot) return;
       const cloudSlots = (lastState.latest_observation && lastState.latest_observation.slots) || [];
@@ -932,46 +1342,55 @@
       const c = cloudSlots.find(s => s.slot_id === selectedSlot);
       const e = edgeSlots.find(s => s.slot_id === selectedSlot);
 
-      const cloudText = c ? `${c.prediction} (${(c.confidence * 100).toFixed(1)}%)` : "Belum ada data";
-      const edgeText = e ? `${e.output} (${e.system_state})` : "Belum ada telemetri ESP32";
+      const statusText = e
+        ? stateLabelId(e.output)
+        : (c ? stateLabelId(c.prediction) : "Belum ada foto");
+      const confText = c ? `${(c.confidence * 100).toFixed(0)}%` : "belum tersedia";
+      const edgePart = e ? `<span>Validasi alat: <strong>${esc(e.system_state)}</strong></span>` : "";
+
       ui.slotDetail.innerHTML =
-        `<span>Slot <strong>${esc(selectedSlot)}</strong></span>` +
-        `<span>Cloud AI: <strong>${esc(cloudText)}</strong></span>` +
-        `<span>Edge AI: <strong>${esc(edgeText)}</strong></span>`;
+        `<span>Petak <strong>${esc(selectedSlot)}</strong>: <strong>${esc(statusText)}</strong></span>` +
+        `<span>Keyakinan kamera: <strong>${esc(confText)}</strong></span>` +
+        edgePart;
+    }
+
+    function updateGridColumns(count) {
+      ui.bayGrid.classList.remove("cols-2", "cols-3", "cols-4");
+      if (count <= 4) ui.bayGrid.classList.add("cols-2");
+      else if (count <= 6) ui.bayGrid.classList.add("cols-3");
+      else ui.bayGrid.classList.add("cols-4");
     }
 
     function renderState(data) {
       lastState = data;
+      setChip(ui.apiChip, ui.apiChipText, "ok", "Terhubung");
+
+      // Info teknis (halaman Teknis & Pengaturan)
       ui.cameraMeta.textContent = `${data.camera_id} (${data.slots.length} slot)`;
-      setChip(ui.apiChip, ui.apiChipText, "ok", "API Aktif");
       setChip(
         ui.sbChip,
         ui.sbChipText,
         data.supabase_configured ? "ok" : "warn",
-        data.supabase_configured ? "Supabase: Aktif" : "Supabase: Belum diatur"
+        data.supabase_configured ? "Supabase: Terhubung" : "Supabase: Belum diatur"
       );
-
       ui.kvModel.textContent = data.model ? `${data.model} (${data.device})` : "Model belum dimuat";
-      ui.kvRoi.textContent = data.rois_loaded ? `Siap (${data.slots.length} slot)` : "Belum dikalibrasi";
+      ui.kvRoi.textContent = data.rois_loaded ? `Siap (${data.slots.length} slot)` : "Belum diatur";
 
-      // Di Vercel (cloud), kamera lokal tidak bisa ditarik langsung; arahkan ke Upload / ESP32-CAM PUSH
+      // Penyesuaian tombol kamera sesuai mode cloud vs lokal
       if (data.is_cloud_hosted) {
         ui.btnCapture.hidden = true;
         ui.btnLiveScan.hidden = true;
-        ui.btnCaptureEmpty.textContent = "Upload Gambar Parkir";
-        if (!ui.btnAutoRoi.disabled) {
-          ui.btnAutoRoi.textContent = data.has_latest_frame ? "Auto-Detect ROI" : "Upload & Auto-Detect ROI";
-        }
-        ui.cameraEmptyText.textContent = "Server berjalan di mode cloud. Unggah foto area parkir atau aktifkan ESP32-CAM auto-push untuk memulai deteksi slot secara real-time.";
+        ui.btnEditRoi.classList.add("btn-primary");
+        ui.btnCaptureEmpty.textContent = "Unggah Foto Parkir";
+        ui.cameraEmptyText.textContent = "Nyalakan ESP32-CAM atau unggah foto area parkir untuk mulai memantau petak secara otomatis.";
       } else {
         ui.btnCapture.hidden = false;
         ui.btnLiveScan.hidden = false;
-        ui.btnCaptureEmpty.textContent = "Ambil Frame Sekarang";
-        if (!ui.btnAutoRoi.disabled) ui.btnAutoRoi.textContent = "Auto-Detect ROI";
-        ui.cameraEmptyText.textContent = "Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.";
+        ui.btnEditRoi.classList.remove("btn-primary");
+        ui.btnCaptureEmpty.textContent = "Ambil Foto Kamera";
+        ui.cameraEmptyText.textContent = "Klik tombol di bawah untuk mengambil foto langsung dari ESP32-CAM dan menampilkan status tiap petak.";
       }
 
-      // Frame kamera (jangan timpa gambar raw saat user sedang membuka Web ROI Editor)
       const obs = data.latest_observation;
       const obsKey = data.latest_frame_id || (obs ? obs.observation_id : "frame");
       if (!roiEditor.active) {
@@ -982,32 +1401,36 @@
           }
           ui.cameraImg.classList.add("loaded");
           ui.cameraEmpty.hidden = true;
+          ui.camStatusText.textContent = obs ? `Terakhir ${formatTime(obs.timestamp)}` : "Foto siap diatur";
         } else {
           lastFrameObsId = null;
           ui.cameraImg.classList.remove("loaded");
           ui.cameraEmpty.hidden = false;
+          ui.camStatusText.textContent = "Menunggu foto kamera";
         }
       }
 
-      // Observasi terbaru
       const obsSlots = (obs && obs.slots) || [];
       const slotMap = Object.fromEntries(obsSlots.map(s => [s.slot_id, s]));
-
       const tel = data.latest_telemetry;
       const edgeMap = Object.fromEntries(((tel && tel.slots) || []).map(s => [s.slot_id, s]));
 
       if (obs) {
-        ui.obsMeta.textContent = `${obs.observation_id} | ${formatTime(obs.timestamp)}`;
+        ui.kvObsId.textContent = obs.observation_id;
         ui.kvLatency.textContent = obs.inference_ms != null ? `${Number(obs.inference_ms).toFixed(1)} ms` : "--";
+        ui.heroUpdated.textContent = `Diperbarui ${formatTime(obs.timestamp)}`;
       } else {
-        ui.obsMeta.textContent = "Belum ada observasi kamera";
+        ui.kvObsId.textContent = "Belum ada";
         ui.kvLatency.textContent = "--";
+        ui.heroUpdated.textContent = "Belum ada pembaruan";
       }
 
-      // Render petak parkir
+      // Render Peta Petak Parkir
       let occCount = 0;
       let knownCount = 0;
+      updateGridColumns(data.slots.length);
       ui.bayGrid.innerHTML = "";
+
       data.slots.forEach(sid => {
         const c = slotMap[sid];
         const e = edgeMap[sid];
@@ -1016,15 +1439,19 @@
         if (c || e) knownCount++;
 
         const cls = effectiveState === "EMPTY" ? "empty" : (effectiveState === "OCCUPIED" ? "occupied" : "uncertain");
+        const iconSvg = effectiveState === "EMPTY" ? ICON_FREE : (effectiveState === "OCCUPIED" ? ICON_CAR : ICON_WAIT);
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `bay-stall ${cls}${selectedSlot === sid ? " selected" : ""}`;
         btn.dataset.slotId = sid;
         btn.setAttribute("role", "listitem");
         btn.innerHTML =
-          `<div class="bay-id">${esc(sid)}</div>` +
-          `<div class="bay-state">${esc(effectiveState)}</div>` +
-          `<div class="bay-conf">${c ? `Conf ${(c.confidence * 100).toFixed(0)}%` : "Menunggu frame"}</div>`;
+          `<div class="bay-top">` +
+            `<span class="bay-id">${esc(sid)}</span>` +
+            `<span class="bay-badge">${esc(stateLabelId(effectiveState))}</span>` +
+          `</div>` +
+          `<div class="bay-icon-wrap">${iconSvg}</div>` +
+          `<div class="bay-conf">${c ? `Keyakinan ${(c.confidence * 100).toFixed(0)}%` : "Belum ada foto"}</div>`;
         btn.addEventListener("click", () => {
           selectedSlot = sid;
           ui.bayGrid.querySelectorAll(".bay-stall").forEach(el => {
@@ -1035,39 +1462,49 @@
         ui.bayGrid.appendChild(btn);
       });
 
-      if (!selectedSlot && data.slots.length > 0) {
+      if ((!selectedSlot || !data.slots.includes(selectedSlot)) && data.slots.length > 0) {
         selectedSlot = data.slots[0];
         const firstBtn = ui.bayGrid.querySelector(".bay-stall");
         if (firstBtn) firstBtn.classList.add("selected");
       }
       renderSelectedSlotDetail();
 
-      // Ringkasan okupansi & Edge AI
+      // Ringkasan Hero Ketersediaan (fokus langsung ke jumlah slot KOSONG)
       const total = data.slots.length;
-      if (knownCount > 0) {
-        const free = total - occCount;
-        ui.occFigure.textContent = `${occCount} / ${total}`;
-        ui.occCaption.textContent = `${free} slot kosong, ${occCount} slot terisi`;
+      if (knownCount > 0 && total > 0) {
+        const free = Math.max(0, total - occCount);
+        const pct = Math.round((occCount / total) * 100);
+        ui.heroCount.textContent = free > 0 ? `${free} Slot Kosong` : "Parkir Penuh";
+        ui.heroCount.className = "hero-count" + (free === 0 ? " full" : "");
+        ui.heroSub.textContent = `${occCount} dari ${total} petak sedang terisi (${pct}%)`;
+        ui.capacityBar.setAttribute("aria-valuenow", String(pct));
+        ui.capacityFill.style.width = `${pct}%`;
+        ui.capacityFill.className = "capacity-fill" + (free === 0 ? " full" : (pct >= 70 ? " busy" : ""));
+        setChip(ui.heroBadge, null, free > 0 ? "ok" : "err", free > 0 ? "Parkir Tersedia" : "Parkir Penuh");
       } else {
-        ui.occFigure.textContent = `0 / ${total}`;
-        ui.occCaption.textContent = data.is_cloud_hosted
-          ? "Belum ada prediksi slot, unggah gambar atau aktifkan ESP32-CAM auto-push"
-          : "Belum ada prediksi slot, klik Ambil Frame ESP32-CAM";
+        ui.heroCount.textContent = `${total} Petak Terdaftar`;
+        ui.heroCount.className = "hero-count waiting";
+        ui.heroSub.textContent = "Menunggu foto pertama dari kamera untuk memeriksa ketersediaan";
+        ui.capacityBar.setAttribute("aria-valuenow", "0");
+        ui.capacityFill.style.width = "0%";
+        ui.capacityFill.className = "capacity-fill";
+        setChip(ui.heroBadge, null, "warn", "Menunggu Kamera");
       }
 
+      // Status Edge AI & Gerbang (halaman Teknis)
       if (tel) {
         const st = tel.system_state || "NORMAL";
         const tone = st === "NORMAL" ? "ok" : (st === "FAULT" ? "err" : "warn");
-        setChip(ui.sysChip, ui.sysChipText, tone, `EDGE: ${st}`);
+        setChip(ui.sysChip, ui.sysChipText, tone, `Edge AI: ${st}`);
         ui.kvEdge.textContent = `${tel.device_id} (${tel.parking_status})`;
-        ui.kvGate.textContent = tel.gate_open ? "TERBUKA (Override / Darurat)" : "Normal (Tertutup)";
+        ui.kvGate.textContent = tel.gate_open ? "Terbuka (Darurat)" : "Normal (Tertutup)";
       } else {
-        setChip(ui.sysChip, ui.sysChipText, obs ? "ok" : "warn", obs ? "CLOUD: SIAP" : "MENUNGGU DATA");
-        ui.kvEdge.textContent = "Menunggu telemetri ESP32 FreeRTOS";
-        ui.kvGate.textContent = "Belum ada telemetri gerbang";
+        setChip(ui.sysChip, ui.sysChipText, obs ? "ok" : "warn", obs ? "Cloud AI Siap" : "Menunggu Data");
+        ui.kvEdge.textContent = "Menunggu koneksi ESP32";
+        ui.kvGate.textContent = "Belum ada telemetri";
       }
 
-      // Status IR
+      // Status Sensor IR
       const ir = data.ir_status;
       ui.irStats.textContent = `Diterima: ${ir.accepted_total} | Debounce: ${ir.debounced_total}`;
       ui.irEntryBox.classList.toggle("active", ir.ir_entry_event === 1);
@@ -1075,13 +1512,10 @@
       ui.irEntryVal.textContent = ir.ir_entry_event === 1 ? "Terdeteksi (1)" : "Tidak aktif (0)";
       ui.irExitVal.textContent = ir.ir_exit_event === 1 ? "Terdeteksi (1)" : "Tidak aktif (0)";
 
-      // Tabel Riwayat Observasi Kamera
+      // Tabel Riwayat Deteksi Kamera
       const obsList = data.recent_observations || [];
       if (obsList.length === 0) {
-        const emptyHint = data.is_cloud_hosted
-          ? "Belum ada observasi kamera tersimpan. Unggah foto area parkir atau kirim frame dari ESP32-CAM."
-          : "Belum ada observasi kamera tersimpan. Klik Ambil Frame ESP32-CAM untuk memulai.";
-        ui.obsTableWrap.innerHTML = `<div class="empty-msg">${emptyHint}</div>`;
+        ui.obsTableWrap.innerHTML = `<div class="empty-msg">Belum ada riwayat deteksi kamera. Unggah foto atau aktifkan ESP32-CAM untuk memulai.</div>`;
       } else {
         const rows = obsList.map(o =>
           `<tr><td>${esc(formatTime(o.timestamp))}</td><td>${esc(o.observation_id)}</td><td>${o.inference_ms != null ? Number(o.inference_ms).toFixed(1) + " ms" : "--"}</td></tr>`
@@ -1089,15 +1523,15 @@
         ui.obsTableWrap.innerHTML = `<table><thead><tr><th>Waktu</th><th>ID Observasi</th><th>Latensi</th></tr></thead><tbody>${rows}</tbody></table>`;
       }
 
-      // Tabel Riwayat Event IR
+      // Tabel Riwayat Sensor IR
       const irList = data.recent_ir_events || [];
       if (irList.length === 0) {
-        ui.irTableWrap.innerHTML = `<div class="empty-msg">Belum ada event sensor IR. Gunakan tombol Uji IR Masuk / Keluar di atas atau sambungkan STM32.</div>`;
+        ui.irTableWrap.innerHTML = `<div class="empty-msg">Belum ada event sensor IR. Gunakan tombol Simulasi IR di atas atau sambungkan STM32.</div>`;
       } else {
         const rows = irList.map(ev =>
-          `<tr><td>${esc(formatTime(ev.timestamp))}</td><td>${esc(ev.event_type)}</td><td>${esc(ev.sensor_id)}</td><td>${ev.accepted ? "Diterima" : "Debounce"}</td></tr>`
+          `<tr><td>${esc(formatTime(ev.timestamp))}</td><td>${esc(ev.event_type === "ENTRY" ? "Masuk" : "Keluar")}</td><td>${esc(ev.sensor_id)}</td><td>${ev.accepted ? "Diterima" : "Ditahan debounce"}</td></tr>`
         ).join("");
-        ui.irTableWrap.innerHTML = `<table><thead><tr><th>Waktu</th><th>Arah</th><th>Sensor</th><th>Filter</th></tr></thead><tbody>${rows}</tbody></table>`;
+        ui.irTableWrap.innerHTML = `<table><thead><tr><th>Waktu</th><th>Arah</th><th>Sensor</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
       }
     }
 
@@ -1107,21 +1541,33 @@
         return JSON.parse(text);
       } catch {
         const hint = res.status >= 500
-          ? `Server mengembalikan halaman HTML (HTTP ${res.status}). Coba muat ulang beberapa saat lagi atau periksa log server.`
-          : `Respons bukan JSON (HTTP ${res.status}).`;
+          ? `Server sementara tidak merespons (HTTP ${res.status}). Coba ulangi beberapa saat lagi.`
+          : `Respons server tidak valid (HTTP ${res.status}).`;
         return { detail: hint };
       }
     }
 
-    async function fetchDashboardState() {
+    async function fetchDashboardState(isManual = false) {
+      if (isFetchingState) return;
+      isFetchingState = true;
+      if (isManual) {
+        ui.btnRefresh.disabled = true;
+        ui.btnRefresh.textContent = "Memuat...";
+      }
       try {
         const res = await fetch("/dashboard/state", { cache: "no-store" });
         const data = await readJsonSafe(res);
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
         renderState(data);
       } catch (err) {
-        setChip(ui.apiChip, ui.apiChipText, "err", "API Terputus");
-        showAlert(`Gagal memuat state server FastAPI: ${err.message}`);
+        setChip(ui.apiChip, ui.apiChipText, "err", "Terputus");
+        showAlert(`Gagal memuat data dari server: ${err.message}`);
+      } finally {
+        isFetchingState = false;
+        if (isManual) {
+          ui.btnRefresh.disabled = false;
+          ui.btnRefresh.textContent = "Segarkan";
+        }
       }
     }
 
@@ -1134,23 +1580,21 @@
       const btns = [ui.btnCapture, ui.btnCaptureEmpty];
       if (!skipDbIfUnchanged) {
         btns.forEach(b => { b.disabled = true; });
-        ui.btnCapture.textContent = "Mengambil Frame...";
+        ui.btnCapture.textContent = "Mengambil Foto...";
       }
       try {
         const qs = skipDbIfUnchanged ? "?skip_db_if_unchanged=true" : "";
         const res = await fetch(`/capture/predict${qs}`, { method: "POST" });
         const body = await readJsonSafe(res);
-        if (!res.ok) {
-          throw new Error(body.detail || `HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
         if (!skipDbIfUnchanged) hideAlert();
         await fetchDashboardState();
       } catch (err) {
-        showAlert(`Gagal ambil frame ESP32-CAM: ${err.message}`);
+        showAlert(`Gagal mengambil foto dari ESP32-CAM: ${err.message}`);
       } finally {
         if (!skipDbIfUnchanged) {
           btns.forEach(b => { b.disabled = false; });
-          ui.btnCapture.textContent = "Ambil Frame ESP32-CAM";
+          ui.btnCapture.textContent = "Ambil Foto Kamera";
         }
       }
     }
@@ -1159,7 +1603,7 @@
       if (!liveScanActive) return;
       await triggerCapture(true);
       if (liveScanActive) {
-        liveScanTimer = setTimeout(runLiveScanStep, 1000);
+        liveScanTimer = setTimeout(runLiveScanStep, 1200);
       }
     }
 
@@ -1171,11 +1615,11 @@
           liveScanTimer = null;
         }
         ui.btnLiveScan.setAttribute("aria-pressed", "false");
-        ui.btnLiveScan.textContent = "Live Scan: Mati";
+        ui.btnLiveScan.textContent = "Scan Live: Mati";
       } else {
         liveScanActive = true;
         ui.btnLiveScan.setAttribute("aria-pressed", "true");
-        ui.btnLiveScan.textContent = "Live Scan: Aktif";
+        ui.btnLiveScan.textContent = "Scan Live: Aktif";
         runLiveScanStep();
       }
     }
@@ -1195,19 +1639,20 @@
         if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
         if (uploadMode === "auto_roi") {
           selectedSlot = null;
+          if (roiEditor.active) exitRoiEditor(false);
           showAlert(
-            `Auto-Detect ROI berhasil: ${body.slots.length} slot (${body.meta.rows_detected} baris, mode ${body.meta.mode}).`,
+            `Deteksi otomatis menemukan ${body.slots.length} kotak slot parkir (${body.meta.rows_detected} baris).`,
             true
           );
         } else if (body.awaiting_roi) {
-          showAlert(body.message || "Frame diterima. Klik Edit ROI untuk menggambar kotak slot parkir.", true);
+          showAlert("Foto diterima. Klik Atur Kotak Slot di bawah foto untuk menandai petak parkir.", true);
         } else {
           hideAlert();
         }
         lastFrameObsId = null;
         await fetchDashboardState();
       } catch (err) {
-        showAlert(`Proses unggah gagal: ${err.message}`);
+        showAlert(`Gagal memproses foto: ${err.message}`);
       } finally {
         btn.disabled = false;
         btn.textContent = prevLabel;
@@ -1216,39 +1661,37 @@
     }
 
     async function triggerAutoRoi() {
-      if (roiEditor.active) exitRoiEditor(false);
-      const useLatestOnCloud = Boolean(lastState && lastState.is_cloud_hosted && lastState.has_latest_frame);
-      if (lastState && lastState.is_cloud_hosted && !lastState.has_latest_frame) {
+      const hasFrame = Boolean(lastState && lastState.has_latest_frame);
+      if (lastState && lastState.is_cloud_hosted && !hasFrame) {
         uploadMode = "auto_roi";
         ui.fileUploadInput.click();
         return;
       }
       const prevLabel = ui.btnAutoRoi.textContent;
       ui.btnAutoRoi.disabled = true;
-      ui.btnAutoRoi.textContent = "Mendeteksi ROI...";
+      ui.btnAutoRoi.textContent = "Mendeteksi...";
       try {
-        const qs = useLatestOnCloud ? "?use_latest=true" : "";
+        const qs = hasFrame ? "?use_latest=true" : "";
         const res = await fetch(`/rois/auto${qs}`, { method: "POST" });
         const body = await readJsonSafe(res);
-        if (!res.ok) {
-          throw new Error(body.detail || `HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
         selectedSlot = null;
         lastFrameObsId = null;
+        if (roiEditor.active) exitRoiEditor(false);
         showAlert(
-          `Auto-Detect ROI berhasil: ${body.slots.length} slot (${body.meta.rows_detected} baris, mode ${body.meta.mode}).`,
+          `Deteksi otomatis menemukan ${body.slots.length} kotak slot parkir (${body.meta.rows_detected} baris).`,
           true
         );
         await fetchDashboardState();
       } catch (err) {
-        showAlert(`Auto-Detect ROI gagal: ${err.message}`);
+        showAlert(`Deteksi otomatis gagal: ${err.message}`);
       } finally {
         ui.btnAutoRoi.disabled = false;
         ui.btnAutoRoi.textContent = prevLabel;
       }
     }
 
-    // --- Web ROI Editor interaktif (gambar manual, geser, resize, & Grid Cepat) ---
+    // --- Editor Kotak Slot Parkir Interaktif ---
     function cloneBoxes(boxes) {
       return boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h }));
     }
@@ -1275,8 +1718,8 @@
       ui.btnRoiModeGrid.setAttribute("aria-pressed", String(isGrid));
       ui.roiGridOpts.hidden = !isGrid;
       ui.roiHint.textContent = isGrid
-        ? "Seret 1 kotak besar melingkupi area parkir untuk membagi otomatis sesuai Baris x Kolom."
-        : "Seret di foto untuk membuat kotak slot. Klik kotak untuk geser atau ubah ukuran.";
+        ? "Seret 1 kotak besar di area parkir untuk membaginya otomatis sesuai Baris x Kolom."
+        : "Seret di foto untuk membuat kotak. Klik kotak untuk geser atau ubah ukuran.";
     }
 
     function syncRoiToolbar() {
@@ -1285,7 +1728,7 @@
       ui.roiSlotName.value = sel ? sel.id : "";
       ui.btnRoiDelete.disabled = !sel;
       ui.btnRoiUndo.disabled = roiEditor.history.length === 0;
-      ui.btnRoiSave.textContent = `Simpan & Prediksi (${roiEditor.boxes.length})`;
+      ui.btnRoiSave.textContent = `Simpan & Terapkan (${roiEditor.boxes.length})`;
     }
 
     function layoutRoiCanvas() {
@@ -1394,7 +1837,6 @@
         ctx.strokeStyle = isSel ? "#e5a93b" : "#2bb673";
         ctx.strokeRect(rx, ry, rw, rh);
 
-        // Label ID slot kontras tinggi di sudut kiri atas
         const label = b.id;
         const pad = 4 * dpr;
         const textW = ctx.measureText(label).width;
@@ -1405,7 +1847,6 @@
         ctx.fillStyle = isSel ? "#181b20" : "#eef2f6";
         ctx.fillText(label, rx + pad, ry + 3 * dpr);
 
-        // Handle resize di sudut kanan bawah untuk kotak terpilih
         if (isSel) {
           const hs = 11 * dpr;
           ctx.fillStyle = "#e5a93b";
@@ -1416,7 +1857,6 @@
         }
       });
 
-      // Pratinjau saat menarik kotak baru / Grid Cepat
       const d = roiEditor.drag;
       if (d && (d.type === "draw" || d.type === "grid")) {
         const x = Math.min(d.startX, d.curX) * sx;
@@ -1580,7 +2020,7 @@
           roiEditor.boxes = generated;
           roiEditor.selectedIdx = 0;
           setRoiMode("draw");
-          showAlert(`Grid ${rows}x${cols} (${generated.length} slot) dibuat. Kamu bisa geser tiap kotak lalu klik Simpan & Prediksi.`, true);
+          showAlert(`Grid ${rows}x${cols} (${generated.length} slot) dibuat. Sesuaikan bila perlu lalu klik Simpan & Terapkan.`, true);
         }
       }
       syncRoiToolbar();
@@ -1589,27 +2029,25 @@
 
     async function enterRoiEditor() {
       if (!lastState || !lastState.has_latest_frame) {
-        showAlert("Belum ada frame kamera untuk ditandai. Ambil frame ESP32-CAM atau unggah foto terlebih dahulu.", true);
+        showAlert("Belum ada foto kamera untuk diatur. Unggah foto atau tunggu kiriman ESP32-CAM terlebih dahulu.", true);
         return;
       }
 
-      // Jeda sementara polling otomatis agar gambar tidak ter-refresh saat menggambar ROI
       roiEditor.resumeAuto = Boolean(autoTimer);
       roiEditor.resumeLive = Boolean(liveScanActive);
-      if (autoTimer) toggleAutoRefresh();
+      if (autoTimer) setAutoRefresh(false);
       if (liveScanActive) toggleLiveScan();
 
       roiEditor.active = true;
       roiEditor.history = [];
       roiEditor.selectedIdx = -1;
       roiEditor.drag = null;
-      ui.btnEditRoi.setAttribute("aria-pressed", "true");
-      ui.btnEditRoi.textContent = "Edit ROI: Aktif";
+      ui.camDock.hidden = true;
       ui.roiToolbar.hidden = false;
       ui.roiCanvas.hidden = false;
+      ui.camStatusText.textContent = "Mode atur kotak slot";
       setRoiMode("draw");
 
-      // Muat gambar mentah (tanpa kotak lama) agar kalibrasi bersih
       const camId = lastState.camera_id || "CAM_01";
       await new Promise((resolve) => {
         const done = () => {
@@ -1629,7 +2067,6 @@
       roiEditor.natW = natW;
       roiEditor.natH = natH;
 
-      // Muat ROI aktif saat ini jika sudah ada
       roiEditor.boxes = [];
       try {
         const res = await fetch(`/rois?camera_id=${encodeURIComponent(camId)}`, { cache: "no-store" });
@@ -1655,16 +2092,15 @@
       if (!roiEditor.active) return;
       roiEditor.active = false;
       roiEditor.drag = null;
-      ui.btnEditRoi.setAttribute("aria-pressed", "false");
-      ui.btnEditRoi.textContent = "Edit ROI";
       ui.roiToolbar.hidden = true;
       ui.roiCanvas.hidden = true;
+      ui.camDock.hidden = false;
 
       if (reloadAnnotated) {
         lastFrameObsId = null;
         fetchDashboardState();
       }
-      if (roiEditor.resumeAuto && !autoTimer) toggleAutoRefresh();
+      if (roiEditor.resumeAuto) setAutoRefresh(true);
       if (roiEditor.resumeLive && !liveScanActive) toggleLiveScan();
       roiEditor.resumeAuto = false;
       roiEditor.resumeLive = false;
@@ -1672,18 +2108,18 @@
 
     async function saveRoiEditor() {
       if (!roiEditor.boxes.length) {
-        showAlert("Minimal tandai 1 kotak slot parkir sebelum menyimpan.");
+        showAlert("Tandai minimal 1 kotak slot parkir sebelum menyimpan.");
         return;
       }
       const slotsObj = {};
       for (const b of roiEditor.boxes) {
         const key = (b.id || "").trim().toUpperCase();
         if (!key) {
-          showAlert("Ada kotak slot yang belum memiliki nama ID.");
+          showAlert("Ada kotak slot yang belum memiliki nama.");
           return;
         }
         if (slotsObj[key]) {
-          showAlert(`ID slot duplikat: ${key}. Ubah nama salah satu kotak sebelum menyimpan.`);
+          showAlert(`Nama slot duplikat: ${key}. Ubah salah satu nama kotak sebelum menyimpan.`);
           return;
         }
         slotsObj[key] = { x: b.x, y: b.y, w: b.w, h: b.h };
@@ -1706,12 +2142,12 @@
         if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
         selectedSlot = null;
         showAlert(
-          `ROI berhasil disimpan (${body.slots.length} slot)${body.observation ? " dan langsung diprediksi pada frame aktif" : ""}.`,
+          `Kotak slot berhasil disimpan (${body.slots.length} petak)${body.observation ? " dan langsung diterapkan" : ""}.`,
           true
         );
         exitRoiEditor(true);
       } catch (err) {
-        showAlert(`Gagal menyimpan ROI: ${err.message}`);
+        showAlert(`Gagal menyimpan kotak slot: ${err.message}`);
       } finally {
         ui.btnRoiSave.disabled = false;
         syncRoiToolbar();
@@ -1721,7 +2157,9 @@
     async function sendSimIr(eventType) {
       const sensorId = eventType === "ENTRY" ? "IR_ENTRY_01" : "IR_EXIT_01";
       const btn = eventType === "ENTRY" ? ui.btnSimEntry : ui.btnSimExit;
+      const prevLabel = btn.textContent;
       btn.disabled = true;
+      btn.textContent = "Mengirim...";
       try {
         const res = await fetch("/events/ir", {
           method: "POST",
@@ -1737,19 +2175,20 @@
         const body = await readJsonSafe(res);
         if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
         if (!body.accepted) {
-          showAlert(`Event ${eventType} ditahan filter debounce (jeda minimal 2 detik per sensor).`, true);
+          showAlert(`Simulasi IR ${eventType === "ENTRY" ? "Masuk" : "Keluar"} ditahan filter debounce (jeda minimal 2 detik).`, true);
         } else {
           hideAlert();
         }
         await fetchDashboardState();
       } catch (err) {
-        showAlert(`Gagal kirim event IR: ${err.message}`);
+        showAlert(`Gagal mengirim simulasi IR: ${err.message}`);
       } finally {
         btn.disabled = false;
+        btn.textContent = prevLabel;
       }
     }
 
-    function setActiveTab(which) {
+    function setActiveLogTab(which) {
       const isObs = which === "obs";
       ui.tabObs.setAttribute("aria-selected", String(isObs));
       ui.tabIr.setAttribute("aria-selected", String(!isObs));
@@ -1757,18 +2196,33 @@
       ui.panelIr.hidden = isObs;
     }
 
-    function toggleAutoRefresh() {
-      if (autoTimer) {
-        clearInterval(autoTimer);
-        autoTimer = null;
-        ui.btnAuto.setAttribute("aria-pressed", "false");
-        ui.btnAuto.textContent = "Auto Refresh 2 dtk: Mati";
-      } else {
-        autoTimer = setInterval(fetchDashboardState, 2000);
+    function setAutoRefresh(enabled) {
+      if (enabled) {
+        if (!autoTimer) {
+          autoTimer = setInterval(() => {
+            if (!document.hidden && !roiEditor.active) {
+              fetchDashboardState(false);
+            }
+          }, 2500);
+        }
         ui.btnAuto.setAttribute("aria-pressed", "true");
-        ui.btnAuto.textContent = "Auto Refresh 2 dtk: Aktif";
+        ui.btnAuto.textContent = "Live: Aktif";
+      } else {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = null;
+        }
+        ui.btnAuto.setAttribute("aria-pressed", "false");
+        ui.btnAuto.textContent = "Live: Jeda";
       }
     }
+
+    // Event bindings
+    ui.navMain.addEventListener("click", () => setActiveView("main"));
+    ui.navTech.addEventListener("click", () => setActiveView("tech"));
+    ui.btnAuto.addEventListener("click", () => setAutoRefresh(!autoTimer));
+    ui.btnRefresh.addEventListener("click", () => fetchDashboardState(true));
+    ui.btnDismissAlert.addEventListener("click", hideAlert);
 
     ui.btnCapture.addEventListener("click", () => triggerCapture(false));
     ui.btnCaptureEmpty.addEventListener("click", () => triggerCapture(false));
@@ -1781,12 +2235,11 @@
       const f = e.target.files && e.target.files[0];
       if (f) handleFileUpload(f);
     });
-    ui.btnEditRoi.addEventListener("click", () => {
-      if (roiEditor.active) exitRoiEditor(true);
-      else enterRoiEditor();
-    });
+
+    ui.btnEditRoi.addEventListener("click", enterRoiEditor);
     ui.btnRoiModeDraw.addEventListener("click", () => setRoiMode("draw"));
     ui.btnRoiModeGrid.addEventListener("click", () => setRoiMode("grid"));
+    ui.btnAutoRoi.addEventListener("click", triggerAutoRoi);
     ui.roiSlotName.addEventListener("input", () => {
       if (roiEditor.selectedIdx >= 0 && roiEditor.boxes[roiEditor.selectedIdx]) {
         roiEditor.boxes[roiEditor.selectedIdx].id = ui.roiSlotName.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
@@ -1825,25 +2278,24 @@
     ui.roiCanvas.addEventListener("pointercancel", onRoiPointerUp);
     window.addEventListener("resize", layoutRoiCanvas);
 
-    ui.btnAutoRoi.addEventListener("click", triggerAutoRoi);
-    ui.btnRefresh.addEventListener("click", fetchDashboardState);
-    ui.btnAuto.addEventListener("click", toggleAutoRefresh);
-    ui.btnDismissAlert.addEventListener("click", hideAlert);
     ui.btnSimEntry.addEventListener("click", () => sendSimIr("ENTRY"));
     ui.btnSimExit.addEventListener("click", () => sendSimIr("EXIT"));
-    ui.tabObs.addEventListener("click", () => setActiveTab("obs"));
-    ui.tabIr.addEventListener("click", () => setActiveTab("ir"));
+    ui.tabObs.addEventListener("click", () => setActiveLogTab("obs"));
+    ui.tabIr.addEventListener("click", () => setActiveLogTab("ir"));
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (roiEditor.active) exitRoiEditor(true);
         else hideAlert();
       } else if (roiEditor.active && (e.key === "Delete" || e.key === "Backspace")) {
-        if (document.activeElement !== ui.roiSlotName && document.activeElement !== ui.roiGridRows && document.activeElement !== ui.roiGridCols) {
-          if (roiEditor.selectedIdx >= 0) {
-            e.preventDefault();
-            ui.btnRoiDelete.click();
-          }
+        if (
+          document.activeElement !== ui.roiSlotName &&
+          document.activeElement !== ui.roiGridRows &&
+          document.activeElement !== ui.roiGridCols &&
+          roiEditor.selectedIdx >= 0
+        ) {
+          e.preventDefault();
+          ui.btnRoiDelete.click();
         }
       } else if (roiEditor.active && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         if (document.activeElement !== ui.roiSlotName) {
@@ -1853,7 +2305,9 @@
       }
     });
 
-    fetchDashboardState();
+    // Muat data awal lalu aktifkan pembaruan otomatis secara default
+    fetchDashboardState(false);
+    setAutoRefresh(true);
   </script>
 </body>
 </html>
