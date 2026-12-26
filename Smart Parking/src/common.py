@@ -80,6 +80,37 @@ def write_rois(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def scale_rois_to_frame(rois: dict, img) -> dict:
+    """Skalakan koordinat ROI secara proporsional bila ukuran frame berbeda dari image_size kalibrasi."""
+    h_img, w_img = img.shape[:2]
+    src_size = rois.get("image_size")
+    if isinstance(src_size, (list, tuple)) and len(src_size) == 2:
+        src_w, src_h = float(src_size[0] or w_img), float(src_size[1] or h_img)
+    else:
+        src_w, src_h = float(w_img), float(h_img)
+
+    fx = (w_img / src_w) if src_w > 0 else 1.0
+    fy = (h_img / src_h) if src_h > 0 else 1.0
+
+    scaled_slots: dict[str, dict[str, int]] = {}
+    for sid, box in rois.get("slots", {}).items():
+        x = int(round(float(box["x"]) * fx))
+        y = int(round(float(box["y"]) * fy))
+        w = int(round(float(box["w"]) * fx))
+        h = int(round(float(box["h"]) * fy))
+        x = max(0, min(w_img - 4, x))
+        y = max(0, min(h_img - 4, y))
+        w = max(4, min(w_img - x, w))
+        h = max(4, min(h_img - y, h))
+        scaled_slots[sid] = {"x": x, "y": y, "w": w, "h": h}
+
+    return {
+        **rois,
+        "image_size": [w_img, h_img],
+        "slots": scaled_slots,
+    }
+
+
 def crop_roi(img, roi: dict, size: int):
     """Potong ROI persegi panjang lalu resize ke size x size (tanpa menjaga aspect ratio)."""
     h_img, w_img = img.shape[:2]

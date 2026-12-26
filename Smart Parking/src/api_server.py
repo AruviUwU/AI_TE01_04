@@ -31,7 +31,7 @@ if str(SRC_DIR) not in sys.path:
 from auto_roi import detect_parking_slots_auto
 from cloud_inference import ParkingSlotClassifier
 from collect import fetch_jpeg
-from common import load_config, read_rois, write_rois
+from common import load_config, read_rois, scale_rois_to_frame, write_rois
 from ir_processor import IRProcessor
 from supabase_store import SupabaseStore
 
@@ -136,10 +136,28 @@ def _decode_image_bytes(raw: bytes) -> np.ndarray:
     return img
 
 
+def _encode_bounded_jpeg(img: np.ndarray, max_bytes: int = 240_000) -> bytes:
+    for quality in (82, 72, 60, 48, 38):
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+        if ok and len(buf) <= max_bytes:
+            return buf.tobytes()
+    h, w = img.shape[:2]
+    if w > 1280:
+        scale = 1280.0 / w
+        small = cv2.resize(img, (1280, max(1, int(round(h * scale)))), interpolation=cv2.INTER_AREA)
+        for quality in (75, 62, 50):
+            ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+            if ok and len(buf) <= max_bytes:
+                return buf.tobytes()
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 40])
+    return buf.tobytes() if ok else b""
+
+
 def _render_annotated_jpeg(frame: np.ndarray, rois: dict, obs: dict) -> bytes:
     out = frame.copy()
+    scaled_rois = scale_rois_to_frame(rois, out)
     preds = {s["slot_id"]: s for s in obs.get("slots", [])}
-    for sid, box in rois.get("slots", {}).items():
+    for sid, box in scaled_rois.get("slots", {}).items():
         x, y, w, h = (int(box[k]) for k in ("x", "y", "w", "h"))
         info = preds.get(sid)
         if info is None:
@@ -155,8 +173,7 @@ def _render_annotated_jpeg(frame: np.ndarray, rois: dict, obs: dict) -> bytes:
         cv2.rectangle(out, (x, y), (x + w, y + tag_h), color, -1)
         cv2.putText(out, sid, (x + 3, y + 11), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
         cv2.putText(out, line2, (x + 3, y + 23), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (255, 255, 255), 1, cv2.LINE_AA)
-    ok, buf = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
-    return buf.tobytes() if ok else b""
+    return _encode_bounded_jpeg(out, max_bytes=240_000)
 
 
 def _resolve_model_path(root: Path) -> Path:
@@ -231,15 +248,11 @@ def _load_active_rois(cam_id: str) -> dict | None:
 
 
 def _encode_clean_jpeg(img: np.ndarray, raw_bytes: bytes) -> bytes:
-    """Pastikan frame mentah berukuran ringkas (<= 240 KB) tanpa mengubah dimensi piksel untuk editor ROI."""
+    """Pastikan frame mentah berukuran ringkas (<= 240 KB) untuk penyimpanan state serverless."""
     if raw_bytes.startswith(b"\xff\xd8") and len(raw_bytes) <= 240_000:
         return raw_bytes
-    for quality in (82, 72, 60):
-        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
-        if ok and len(buf) <= 240_000:
-            return buf.tobytes()
-    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 55])
-    return buf.tobytes() if ok else raw_bytes
+    encoded = _encode_bounded_jpeg(img, max_bytes=240_000)
+    return encoded or raw_bytes
 
 
 def _get_latest_raw_bytes(cam_id: str) -> bytes | None:
@@ -541,7 +554,10 @@ async def predict_frame(
             "message": "Frame diterima. Gunakan tombol Edit ROI atau Auto-Detect ROI di dashboard untuk menandai slot parkir.",
         }
 
-    obs = state.classifier.predict_frame(img, rois, camera_id=cam_id, observation_id=observation_id)
+    try:
+        obs = state.classifier.predict_frame(img, rois, camera_id=cam_id, observation_id=observation_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return _persist_frame_and_observation(
         cam_id, img, rois, obs, raw_bytes, skip_db_if_unchanged=skip_db_if_unchanged
     )

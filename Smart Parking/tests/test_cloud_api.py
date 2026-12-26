@@ -370,6 +370,40 @@ class CloudAPITests(unittest.TestCase):
             else:
                 os.environ["VERCEL"] = prev_vercel
 
+    def test_predict_frame_different_resolution_rescales_rois(self) -> None:
+        """Pastikan frame beresolusi berbeda (mis. 960x540 atau ESP32-CAM 640x480) tidak 500 saat ROI 1672x941."""
+        orig = cv2.imread(str(SAMPLE_FRAME))
+        self.assertIsNotNone(orig)
+        h_orig, w_orig = orig.shape[:2]
+
+        rois_hd = {
+            "image_size": [w_orig, h_orig],
+            "slots": {
+                "A01": SAMPLE_EMPTY_ROI,
+                "A02": SAMPLE_OCCUPIED_ROI,
+                "A08": {"x": w_orig - 220, "y": 115, "w": 175, "h": 280},
+            },
+        }
+        # Kecilkan ke 640x480 (resolusi ESP32-CAM) sehingga x=1452 jauh di luar lebar 640 jika tidak di-rescale
+        small = cv2.resize(orig, (640, 480), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", small)
+        self.assertTrue(ok)
+        r = self.client.post(
+            "/predict/frame",
+            files={"file": ("esp32_vga.jpg", buf.tobytes(), "image/jpeg")},
+            data={"camera_id": "CAM_01", "rois_json": json.dumps(rois_hd)},
+        )
+        self.assertEqual(r.status_code, 200)
+        preds = {s["slot_id"]: s["prediction"] for s in r.json()["slots"]}
+        self.assertEqual(preds["A01"], "EMPTY")
+        self.assertEqual(preds["A02"], "OCCUPIED")
+
+        # Pastikan juga foto HD 1672x941 dikompresi <= 260 KB sehingga selalu persisten di Supabase Vercel
+        from api_server import _encode_bounded_jpeg
+        hd_jpg = _encode_bounded_jpeg(orig, max_bytes=240_000)
+        self.assertGreater(len(hd_jpg), 1000)
+        self.assertLessEqual(len(hd_jpg), 240_000)
+
 
 if __name__ == "__main__":
     unittest.main()

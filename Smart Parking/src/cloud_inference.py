@@ -15,7 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from common import crop_roi
+from common import crop_roi, scale_rois_to_frame
 
 DEFAULT_MEAN = (0.485, 0.456, 0.406)
 DEFAULT_STD = (0.229, 0.224, 0.225)
@@ -154,8 +154,10 @@ class ParkingSlotClassifier:
         if not slots_cfg:
             raise ValueError("Daftar slots di rois kosong")
 
-        slot_ids = list(slots_cfg.keys())
-        crops = [crop_roi(frame_bgr, slots_cfg[sid], self.crop_size) for sid in slot_ids]
+        scaled_rois = scale_rois_to_frame(rois, frame_bgr)
+        scaled_slots = scaled_rois["slots"]
+        slot_ids = list(scaled_slots.keys())
+        crops = [crop_roi(frame_bgr, scaled_slots[sid], self.crop_size) for sid in slot_ids]
         preds, elapsed_ms = self._predict_bgr_batch(crops)
 
         obs_id = observation_id or f"OBS_{uuid.uuid4().hex[:12].upper()}"
