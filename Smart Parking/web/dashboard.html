@@ -588,7 +588,8 @@
     </div>
     <div class="actions">
       <button type="button" class="btn btn-primary" id="btnCapture">Ambil Frame ESP32-CAM</button>
-      <button type="button" class="btn btn-toggle" id="btnAuto" aria-pressed="false">Auto Refresh 3 dtk: Mati</button>
+      <button type="button" class="btn btn-toggle" id="btnLiveScan" aria-pressed="false">Live Scan: Mati</button>
+      <button type="button" class="btn btn-toggle" id="btnAuto" aria-pressed="false">Auto Refresh 2 dtk: Mati</button>
       <button type="button" class="btn" id="btnRefresh">Muat Ulang</button>
     </div>
   </header>
@@ -606,14 +607,18 @@
             <h2 class="panel-title">Tangkapan Kamera &amp; Peta Slot</h2>
             <span class="panel-sub" id="obsMeta">Belum ada observasi</span>
           </div>
-          <button type="button" class="btn" id="btnAutoRoi">Auto-Detect ROI</button>
+          <div class="actions">
+            <input type="file" id="fileUploadInput" accept="image/*" hidden>
+            <button type="button" class="btn" id="btnUploadFrame">Upload &amp; Prediksi</button>
+            <button type="button" class="btn" id="btnAutoRoi">Auto-Detect ROI</button>
+          </div>
         </div>
 
         <div class="camera-stage" id="cameraStage">
           <img id="cameraImg" alt="Frame terbaru ESP32-CAM dengan kotak ROI okupansi slot parkir">
           <div class="camera-empty" id="cameraEmpty">
             <h3>Belum ada frame di sesi server ini</h3>
-            <p>Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.</p>
+            <p id="cameraEmptyText">Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.</p>
             <button type="button" class="btn btn-primary" id="btnCaptureEmpty">Ambil Frame Sekarang</button>
           </div>
         </div>
@@ -701,6 +706,9 @@
       sbChipText: document.getElementById("sbChipText"),
       btnCapture: document.getElementById("btnCapture"),
       btnCaptureEmpty: document.getElementById("btnCaptureEmpty"),
+      btnLiveScan: document.getElementById("btnLiveScan"),
+      btnUploadFrame: document.getElementById("btnUploadFrame"),
+      fileUploadInput: document.getElementById("fileUploadInput"),
       btnAutoRoi: document.getElementById("btnAutoRoi"),
       btnAuto: document.getElementById("btnAuto"),
       btnRefresh: document.getElementById("btnRefresh"),
@@ -710,6 +718,7 @@
       obsMeta: document.getElementById("obsMeta"),
       cameraImg: document.getElementById("cameraImg"),
       cameraEmpty: document.getElementById("cameraEmpty"),
+      cameraEmptyText: document.getElementById("cameraEmptyText"),
       bayGrid: document.getElementById("bayGrid"),
       slotDetail: document.getElementById("slotDetail"),
       occFigure: document.getElementById("occFigure"),
@@ -739,6 +748,9 @@
     let lastState = null;
     let selectedSlot = null;
     let autoTimer = null;
+    let liveScanActive = false;
+    let liveScanTimer = null;
+    let uploadMode = "predict";
     let lastFrameObsId = null;
     let simEventId = Math.floor(Date.now() / 1000) % 100000;
 
@@ -801,9 +813,24 @@
       ui.kvModel.textContent = data.model ? `${data.model} (${data.device})` : "Model belum dimuat";
       ui.kvRoi.textContent = data.rois_loaded ? `Siap (${data.slots.length} slot)` : "Belum dikalibrasi";
 
-      // Frame kamera (hanya muat ulang gambar saat observation_id berubah agar tidak berkedip)
+      // Di Vercel (cloud), kamera lokal tidak bisa ditarik langsung; arahkan ke Upload / ESP32-CAM PUSH
+      if (data.is_cloud_hosted) {
+        ui.btnCapture.hidden = true;
+        ui.btnLiveScan.hidden = true;
+        ui.btnCaptureEmpty.textContent = "Upload Gambar Parkir";
+        if (!ui.btnAutoRoi.disabled) ui.btnAutoRoi.textContent = "Upload & Auto-Detect ROI";
+        ui.cameraEmptyText.textContent = "Server berjalan di mode cloud. Unggah foto area parkir atau aktifkan ESP32-CAM auto-push untuk memulai deteksi slot secara real-time.";
+      } else {
+        ui.btnCapture.hidden = false;
+        ui.btnLiveScan.hidden = false;
+        ui.btnCaptureEmpty.textContent = "Ambil Frame Sekarang";
+        if (!ui.btnAutoRoi.disabled) ui.btnAutoRoi.textContent = "Auto-Detect ROI";
+        ui.cameraEmptyText.textContent = "Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.";
+      }
+
+      // Frame kamera (hanya muat ulang gambar saat latest_frame_id/observation_id berubah agar tidak berkedip)
       const obs = data.latest_observation;
-      const obsKey = obs ? obs.observation_id : "frame";
+      const obsKey = data.latest_frame_id || (obs ? obs.observation_id : "frame");
       if (data.has_latest_frame) {
         if (lastFrameObsId !== obsKey || !ui.cameraImg.classList.contains("loaded")) {
           lastFrameObsId = obsKey;
@@ -878,7 +905,9 @@
         ui.occCaption.textContent = `${free} slot kosong, ${occCount} slot terisi`;
       } else {
         ui.occFigure.textContent = `0 / ${total}`;
-        ui.occCaption.textContent = "Belum ada prediksi slot, klik Ambil Frame ESP32-CAM";
+        ui.occCaption.textContent = data.is_cloud_hosted
+          ? "Belum ada prediksi slot, unggah gambar atau aktifkan ESP32-CAM auto-push"
+          : "Belum ada prediksi slot, klik Ambil Frame ESP32-CAM";
       }
 
       if (tel) {
@@ -904,7 +933,10 @@
       // Tabel Riwayat Observasi Kamera
       const obsList = data.recent_observations || [];
       if (obsList.length === 0) {
-        ui.obsTableWrap.innerHTML = `<div class="empty-msg">Belum ada observasi kamera tersimpan. Klik Ambil Frame ESP32-CAM untuk memulai.</div>`;
+        const emptyHint = data.is_cloud_hosted
+          ? "Belum ada observasi kamera tersimpan. Unggah foto area parkir atau kirim frame dari ESP32-CAM."
+          : "Belum ada observasi kamera tersimpan. Klik Ambil Frame ESP32-CAM untuk memulai.";
+        ui.obsTableWrap.innerHTML = `<div class="empty-msg">${emptyHint}</div>`;
       } else {
         const rows = obsList.map(o =>
           `<tr><td>${esc(formatTime(o.timestamp))}</td><td>${esc(o.observation_id)}</td><td>${o.inference_ms != null ? Number(o.inference_ms).toFixed(1) + " ms" : "--"}</td></tr>`
@@ -930,7 +962,7 @@
         return JSON.parse(text);
       } catch {
         const hint = res.status >= 500
-          ? `Server/tunnel mengembalikan halaman HTML (HTTP ${res.status}). Pastikan memakai URL trycloudflare terbaru dan start_demo_tunnel.ps1 masih berjalan.`
+          ? `Server mengembalikan halaman HTML (HTTP ${res.status}). Coba muat ulang beberapa saat lagi atau periksa log server.`
           : `Respons bukan JSON (HTTP ${res.status}).`;
         return { detail: hint };
       }
@@ -948,27 +980,99 @@
       }
     }
 
-    async function triggerCapture() {
+    async function triggerCapture(skipDbIfUnchanged = false) {
+      if (lastState && lastState.is_cloud_hosted) {
+        uploadMode = "predict";
+        ui.fileUploadInput.click();
+        return;
+      }
       const btns = [ui.btnCapture, ui.btnCaptureEmpty];
-      btns.forEach(b => { b.disabled = true; });
-      ui.btnCapture.textContent = "Mengambil Frame...";
+      if (!skipDbIfUnchanged) {
+        btns.forEach(b => { b.disabled = true; });
+        ui.btnCapture.textContent = "Mengambil Frame...";
+      }
       try {
-        const res = await fetch("/capture/predict", { method: "POST" });
+        const qs = skipDbIfUnchanged ? "?skip_db_if_unchanged=true" : "";
+        const res = await fetch(`/capture/predict${qs}`, { method: "POST" });
         const body = await readJsonSafe(res);
         if (!res.ok) {
           throw new Error(body.detail || `HTTP ${res.status}`);
         }
-        hideAlert();
+        if (!skipDbIfUnchanged) hideAlert();
         await fetchDashboardState();
       } catch (err) {
         showAlert(`Gagal ambil frame ESP32-CAM: ${err.message}`);
       } finally {
-        btns.forEach(b => { b.disabled = false; });
-        ui.btnCapture.textContent = "Ambil Frame ESP32-CAM";
+        if (!skipDbIfUnchanged) {
+          btns.forEach(b => { b.disabled = false; });
+          ui.btnCapture.textContent = "Ambil Frame ESP32-CAM";
+        }
+      }
+    }
+
+    async function runLiveScanStep() {
+      if (!liveScanActive) return;
+      await triggerCapture(true);
+      if (liveScanActive) {
+        liveScanTimer = setTimeout(runLiveScanStep, 1000);
+      }
+    }
+
+    function toggleLiveScan() {
+      if (liveScanActive) {
+        liveScanActive = false;
+        if (liveScanTimer) {
+          clearTimeout(liveScanTimer);
+          liveScanTimer = null;
+        }
+        ui.btnLiveScan.setAttribute("aria-pressed", "false");
+        ui.btnLiveScan.textContent = "Live Scan: Mati";
+      } else {
+        liveScanActive = true;
+        ui.btnLiveScan.setAttribute("aria-pressed", "true");
+        ui.btnLiveScan.textContent = "Live Scan: Aktif";
+        runLiveScanStep();
+      }
+    }
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      const endpoint = (uploadMode === "auto_roi") ? "/rois/auto" : "/predict/frame";
+      const btn = (uploadMode === "auto_roi") ? ui.btnAutoRoi : ui.btnUploadFrame;
+      const prevLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Memproses...";
+      try {
+        const fd = new FormData();
+        fd.append("file", file, file.name);
+        const res = await fetch(endpoint, { method: "POST", body: fd });
+        const body = await readJsonSafe(res);
+        if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+        if (uploadMode === "auto_roi") {
+          selectedSlot = null;
+          showAlert(
+            `Auto-Detect ROI berhasil: ${body.slots.length} slot (${body.meta.rows_detected} baris, mode ${body.meta.mode}).`,
+            true
+          );
+        } else {
+          hideAlert();
+        }
+        await fetchDashboardState();
+      } catch (err) {
+        showAlert(`Proses unggah gagal: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+        ui.fileUploadInput.value = "";
       }
     }
 
     async function triggerAutoRoi() {
+      if (lastState && lastState.is_cloud_hosted) {
+        uploadMode = "auto_roi";
+        ui.fileUploadInput.click();
+        return;
+      }
       ui.btnAutoRoi.disabled = true;
       ui.btnAutoRoi.textContent = "Mendeteksi ROI...";
       try {
@@ -1035,16 +1139,25 @@
         clearInterval(autoTimer);
         autoTimer = null;
         ui.btnAuto.setAttribute("aria-pressed", "false");
-        ui.btnAuto.textContent = "Auto Refresh 3 dtk: Mati";
+        ui.btnAuto.textContent = "Auto Refresh 2 dtk: Mati";
       } else {
-        autoTimer = setInterval(fetchDashboardState, 3000);
+        autoTimer = setInterval(fetchDashboardState, 2000);
         ui.btnAuto.setAttribute("aria-pressed", "true");
-        ui.btnAuto.textContent = "Auto Refresh 3 dtk: Aktif";
+        ui.btnAuto.textContent = "Auto Refresh 2 dtk: Aktif";
       }
     }
 
-    ui.btnCapture.addEventListener("click", triggerCapture);
-    ui.btnCaptureEmpty.addEventListener("click", triggerCapture);
+    ui.btnCapture.addEventListener("click", () => triggerCapture(false));
+    ui.btnCaptureEmpty.addEventListener("click", () => triggerCapture(false));
+    ui.btnLiveScan.addEventListener("click", toggleLiveScan);
+    ui.btnUploadFrame.addEventListener("click", () => {
+      uploadMode = "predict";
+      ui.fileUploadInput.click();
+    });
+    ui.fileUploadInput.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) handleFileUpload(f);
+    });
     ui.btnAutoRoi.addEventListener("click", triggerAutoRoi);
     ui.btnRefresh.addEventListener("click", fetchDashboardState);
     ui.btnAuto.addEventListener("click", toggleAutoRefresh);

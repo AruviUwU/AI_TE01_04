@@ -15,13 +15,13 @@ Sistem **tidak menggunakan OCR atau pengenalan plat nomor**, dan **sensor IR tid
 ```text
 Smart Parking/
 ├── config.json                  # Konfigurasi kamera, daftar slot (A01–A06), dan path
-├── requirements.txt             # Daftar dependensi Python lengkap
-├── .env.example                 # Template environment variables (Supabase & model)
-├── PLAN.md                      # Arsitektur, skema data, roadmap, & 10 skenario uji
-├── LAPORAN_PROGRESS.md          # Laporan progres & hasil perbandingan 5 model Cloud AI
-├── DEPLOY_CLOUDFLARE.md         # Panduan deploy publik gratis via Cloudflare Tunnel
+├── requirements.txt             # Dependensi produksi ringan Vercel (FastAPI + ONNX Runtime)
+├── requirements-train.txt       # Dependensi lengkap training PyTorch/timm/scikit-learn lokal
+├── vercel.json                  # Konfigurasi Vercel Fluid Compute (Python FastAPI)
+├── api/index.py                 # Entrypoint ASGI FastAPI untuk Vercel
+├── DEPLOY_VERCEL.md             # Panduan deploy gratis permanen ke Vercel Hobby
+├── DEPLOY_CLOUDFLARE.md         # Alternatif demo lokal publik via Cloudflare Tunnel
 ├── start_demo_tunnel.ps1        # Skrip 1-klik: jalankan FastAPI + Cloudflare HTTPS Tunnel
-├── DEPLOY_HF_SPACES.md          # Alternatif panduan deploy container Docker (HF Spaces)
 ├── Dockerfile                   # Container produksi (FastAPI + PyTorch CPU + Dashboard)
 ├── requirements-deploy.txt      # Dependensi headless ringan untuk container deploy
 ├── sql/
@@ -78,7 +78,10 @@ Disarankan menggunakan **Python 3.13** dan virtual environment `.venv` khusus pr
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install --upgrade pip
+# Untuk menjalankan Cloud AI Server & ONNX Runtime saja (sama dengan Vercel):
 pip install -r requirements.txt
+# Untuk training 5 model PyTorch & Edge AI Decision Tree di PC lokal:
+pip install -r requirements-train.txt
 ```
 
 > Untuk training dengan GPU NVIDIA, pasang `torch` dan `torchvision` versi CUDA dari [pytorch.org](https://pytorch.org/get-started/locally/).
@@ -200,16 +203,10 @@ Perintah di atas otomatis melatih `DecisionTreeClassifier`, menyimpan metrik & a
 
 ---
 
-## 5. Deploy Publik Gratis (Cloudflare Tunnel)
+## 5. Deploy Publik Gratis (Vercel Hobby & Cloudflare Tunnel)
 
-Cara paling cepat dan 100% gratis tanpa kartu kredit untuk demo publik (lengkap HTTPS `https://xxxx.trycloudflare.com/dashboard` sambil tetap terhubung ke ESP32-CAM lokal & Supabase) tersedia di [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md):
-
-```powershell
-# Menjalankan FastAPI + Cloudflare Quick Tunnel dalam 1 perintah:
-.\start_demo_tunnel.ps1
-```
-
-*(Alternatif container Docker juga tersedia di [Dockerfile](Dockerfile) dan [DEPLOY_HF_SPACES.md](DEPLOY_HF_SPACES.md).)*
+- **URL HTTPS permanen (tetap hidup walau laptop mati):** ikuti [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md) — menggunakan `best.onnx` (~5,8 MB) + `onnxruntime` di Vercel Fluid Compute (Root Directory: `Smart Parking`, cukup isi `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY`).
+- **Alternatif demo lokal langsung ke ESP32-CAM LAN:** jalankan `.\start_demo_tunnel.ps1` sesuai [DEPLOY_CLOUDFLARE.md](DEPLOY_CLOUDFLARE.md).
 
 ---
 

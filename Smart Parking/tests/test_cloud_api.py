@@ -83,7 +83,25 @@ class CloudAPITests(unittest.TestCase):
         body = r.json()
         self.assertEqual(body["status"], "ok")
         self.assertEqual(body["model"], "MobileNetV3-Small")
+        self.assertEqual(body["backend"], "onnx")
         self.assertFalse(body["supabase_configured"])
+
+    def test_onnx_vs_pytorch_parity_and_vercel_entry(self) -> None:
+        from cloud_inference import ParkingSlotClassifier
+
+        onnx_clf = ParkingSlotClassifier(ROOT / "experiments/task3_mobilenetv3_small_public/best.onnx")
+        pt_clf = ParkingSlotClassifier(ROOT / "experiments/task3_mobilenetv3_small_public/best.pt", device="cpu")
+        for path in (self.empty_img, self.occ_img):
+            img = cv2.imread(str(path))
+            r_onnx = onnx_clf.predict_crop(img)
+            r_pt = pt_clf.predict_crop(img)
+            self.assertEqual(r_onnx["prediction"], r_pt["prediction"])
+            self.assertLess(abs(r_onnx["confidence"] - r_pt["confidence"]), 0.02)
+
+        # Pastikan entrypoint Vercel (api/index.py) dapat diimpor dan mengekspor ASGI app
+        sys.path.insert(0, str(ROOT))
+        import api.index as vercel_entry
+        self.assertIsNotNone(vercel_entry.app)
 
     def test_supabase_check_unconfigured(self) -> None:
         r = self.client.get("/supabase/check")
@@ -261,6 +279,50 @@ class CloudAPITests(unittest.TestCase):
         finally:
             state.rois = prev_rois
             state.cfg["paths"]["roi_file"] = prev_roi_path
+
+    def test_live_scan_throttle_and_cloud_mode(self) -> None:
+        img_a = cv2.imread(str(self.empty_img))
+        img_b = cv2.imread(str(self.occ_img))
+        frame = np.hstack([img_a, img_b])
+        ok, buf = cv2.imencode(".jpg", frame)
+        self.assertTrue(ok)
+        rois = {
+            "image_size": [frame.shape[1], frame.shape[0]],
+            "slots": {
+                "A01": {"x": 0, "y": 0, "w": img_a.shape[1], "h": img_a.shape[0]},
+                "A02": {"x": img_a.shape[1], "y": 0, "w": img_b.shape[1], "h": img_b.shape[0]},
+            },
+        }
+        r = self.client.post(
+            "/predict/frame?skip_db_if_unchanged=true",
+            files={"file": ("frame.jpg", buf.tobytes(), "image/jpeg")},
+            data={"camera_id": "CAM_01", "observation_id": "OBS_LIVE_01", "rois_json": json.dumps(rois)},
+        )
+        self.assertEqual(r.status_code, 200)
+        st = self.client.get("/dashboard/state").json()
+        self.assertTrue(st["has_latest_frame"])
+        self.assertEqual(st["latest_frame_id"], "OBS_LIVE_01")
+
+        # Simulasikan lingkungan Vercel Fluid Compute
+        prev_vercel = os.environ.get("VERCEL")
+        os.environ["VERCEL"] = "1"
+        try:
+            h = self.client.get("/health").json()
+            self.assertTrue(h["is_cloud_hosted"])
+            self.assertEqual(h["backend"], "onnx")
+
+            cap = self.client.post("/capture/predict")
+            self.assertEqual(cap.status_code, 400)
+            self.assertIn("cloud", cap.json()["detail"].lower())
+
+            auto = self.client.post("/rois/auto")
+            self.assertEqual(auto.status_code, 400)
+            self.assertIn("cloud", auto.json()["detail"].lower())
+        finally:
+            if prev_vercel is None:
+                os.environ.pop("VERCEL", None)
+            else:
+                os.environ["VERCEL"] = prev_vercel
 
 
 if __name__ == "__main__":

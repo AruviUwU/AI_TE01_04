@@ -77,6 +77,7 @@ def main() -> int:
     ap.add_argument("--url", help="Override capture_url ESP32-CAM")
     ap.add_argument("--api", default="http://127.0.0.1:8000", help="Base URL server FastAPI Cloud AI")
     ap.add_argument("--interval", type=float, default=2.0, help="Jeda antar capture (detik)")
+    ap.add_argument("--save-all", action="store_true", help="Simpan setiap frame ke Supabase walau status slot belum berubah")
     ap.add_argument("--once", action="store_true", help="Ambil & prediksi 1 frame saja lalu keluar")
     ap.add_argument("--no-gui", action="store_true", help="Tanpa jendela OpenCV (log terminal saja)")
     ap.add_argument("--save", help="Opsional: simpan hasil overlay terakhir ke path gambar")
@@ -123,8 +124,9 @@ def main() -> int:
                 continue
 
             try:
+                skip_flag = "false" if (args.save_all or args.once) else "true"
                 r_api = api_client.post(
-                    f"{api_base}/predict/frame",
+                    f"{api_base}/predict/frame?skip_db_if_unchanged={skip_flag}",
                     files={"file": ("esp32_frame.jpg", raw_jpg, "image/jpeg")},
                     data={"camera_id": cam_id, "rois_json": json.dumps(rois)},
                 )

@@ -7,6 +7,7 @@ Catatan keamanan (Bagian 6 PLAN.md):
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 import httpx
 
 
@@ -218,3 +219,66 @@ class SupabaseStore:
             ]
         except Exception:
             return []
+
+    def save_runtime_state(self, state_key: str, payload: dict) -> dict:
+        """Simpan state runtime ringan (ROI aktif, telemetri ESP32, frame terakhir) agar persisten di Vercel."""
+        if not self.enabled:
+            return {"stored": False, "reason": "supabase_not_configured"}
+
+        headers = dict(self._headers())
+        headers["Prefer"] = "resolution=merge-duplicates,return=minimal"
+        row = {
+            "state_key": state_key,
+            "payload": payload,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            with httpx.Client(timeout=self.timeout_s) as client:
+                r = client.post(
+                    f"{self.url}/rest/v1/app_runtime_state",
+                    params={"on_conflict": "state_key"},
+                    json=row,
+                    headers=headers,
+                )
+                r.raise_for_status()
+            return {"stored": True}
+        except Exception as exc:
+            return {"stored": False, "error": str(exc)}
+
+    def load_runtime_state_meta(self, state_key: str) -> str | None:
+        """Ambil timestamp updated_at ringan (~40 byte) tanpa mengunduh payload base64."""
+        if not self.enabled:
+            return None
+        try:
+            with httpx.Client(timeout=self.timeout_s) as client:
+                r = client.get(
+                    f"{self.url}/rest/v1/app_runtime_state",
+                    params={"state_key": f"eq.{state_key}", "select": "updated_at", "limit": "1"},
+                    headers=self._headers(),
+                )
+                r.raise_for_status()
+                rows = r.json()
+            if rows and rows[0].get("updated_at"):
+                return str(rows[0]["updated_at"])
+            return None
+        except Exception:
+            return None
+
+    def load_runtime_state(self, state_key: str) -> dict | None:
+        """Muat state runtime tersimpan dari Supabase (return None bila tabel/kunci belum ada)."""
+        if not self.enabled:
+            return None
+        try:
+            with httpx.Client(timeout=self.timeout_s) as client:
+                r = client.get(
+                    f"{self.url}/rest/v1/app_runtime_state",
+                    params={"state_key": f"eq.{state_key}", "select": "payload", "limit": "1"},
+                    headers=self._headers(),
+                )
+                r.raise_for_status()
+                rows = r.json()
+            if rows and isinstance(rows[0].get("payload"), dict):
+                return rows[0]["payload"]
+            return None
+        except Exception:
+            return None

@@ -38,16 +38,26 @@ create table if not exists public.ir_events (
 create index if not exists idx_ir_events_time
     on public.ir_events (event_timestamp desc);
 
+-- State runtime persisten untuk deployment stateless (Vercel Fluid Compute):
+-- menyimpan koordinat ROI aktif, telemetri ESP32 terakhir, & frame terbaru.
+create table if not exists public.app_runtime_state (
+    state_key text primary key,
+    payload jsonb not null,
+    updated_at timestamptz not null default now()
+);
+
 -- Aktifkan Row Level Security agar client publik (anon) tidak bisa baca/tulis langsung
 alter table public.camera_observations enable row level security;
 alter table public.slot_observations enable row level security;
 alter table public.ir_events enable row level security;
+alter table public.app_runtime_state enable row level security;
 
 -- Beri hak akses penuh ke service_role (dipakai oleh backend FastAPI, bukan ESP32)
 grant usage on schema public to service_role;
 grant select, insert, update, delete on table
     public.camera_observations,
     public.slot_observations,
-    public.ir_events
+    public.ir_events,
+    public.app_runtime_state
     to service_role;
 grant usage, select on all sequences in schema public to service_role;

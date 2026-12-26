@@ -1,13 +1,16 @@
 """FastAPI server untuk Cloud AI Smart Parking (Bagian 8 PLAN.md).
 
-Menjalankan inferensi slot parkir (EMPTY/OCCUPIED + confidence) dari gambar ESP32-CAM,
-menerima event IR dari STM32/ESP32, dan opsional menyimpan ke Supabase jika dikonfigurasi.
+Menjalankan inferensi slot parkir (EMPTY/OCCUPIED + confidence) menggunakan ONNX Runtime
+(default untuk deploy ringan di Vercel) atau PyTorch (.pt), menerima event IR, telemetri
+ESP32 FreeRTOS, serta menyimpan observasi & state runtime ke Supabase.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
+import time
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -16,7 +19,7 @@ from typing import Literal
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
@@ -37,7 +40,9 @@ except ImportError:  # pragma: no cover - opsional jika python-dotenv belum terp
     load_dotenv = None
 
 
-DEFAULT_CKPT = "experiments/task3_mobilenetv3_small_public/best.pt"
+DEFAULT_ONNX = "experiments/task3_mobilenetv3_small_public/best.onnx"
+DEFAULT_PT = "experiments/task3_mobilenetv3_small_public/best.pt"
+LIVE_DB_HEARTBEAT_S = 30.0
 
 
 class IREventPayload(BaseModel):
@@ -84,6 +89,7 @@ class RoisPayload(BaseModel):
 
 
 class AppState:
+    initialized: bool = False
     cfg: dict
     classifier: ParkingSlotClassifier | None = None
     rois: dict | None = None
@@ -94,9 +100,29 @@ class AppState:
     recent_observations: deque[dict]
     recent_ir_events: deque[dict]
     latest_frame_jpeg: dict[str, bytes]
+    latest_frame_id: dict[str, str]
+    last_db_signature: dict[str, tuple[tuple[str, str], ...]]
+    last_db_saved_at: dict[str, float]
 
 
 state = AppState()
+
+
+def _is_cloud_hosted() -> bool:
+    return bool(os.getenv("VERCEL") or os.getenv("RENDER"))
+
+
+def _is_newer_iso(candidate: str | None, current: str | None) -> bool:
+    if not candidate:
+        return False
+    if not current:
+        return True
+    try:
+        dt_cand = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+        dt_curr = datetime.fromisoformat(current.replace("Z", "+00:00"))
+        return dt_cand > dt_curr
+    except ValueError:
+        return candidate > current
 
 
 def _decode_image_bytes(raw: bytes) -> np.ndarray:
@@ -126,8 +152,19 @@ def _render_annotated_jpeg(frame: np.ndarray, rois: dict, obs: dict) -> bytes:
         cv2.rectangle(out, (x, y), (x + w, y + tag_h), color, -1)
         cv2.putText(out, sid, (x + 3, y + 11), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
         cv2.putText(out, line2, (x + 3, y + 23), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (255, 255, 255), 1, cv2.LINE_AA)
-    ok, buf = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    ok, buf = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
     return buf.tobytes() if ok else b""
+
+
+def _resolve_model_path(root: Path) -> Path:
+    ckpt_env = os.getenv("SMARTPARKING_MODEL", "").strip()
+    if ckpt_env:
+        p = Path(ckpt_env)
+        return p if p.is_absolute() else (root / p)
+    onnx_path = root / DEFAULT_ONNX
+    if onnx_path.is_file():
+        return onnx_path
+    return root / DEFAULT_PT
 
 
 def _init_state() -> None:
@@ -138,20 +175,9 @@ def _init_state() -> None:
         if env_file.is_file():
             load_dotenv(env_file, override=False)
 
-    ckpt_env = os.getenv("SMARTPARKING_MODEL", DEFAULT_CKPT)
-    ckpt_path = Path(ckpt_env) if Path(ckpt_env).is_absolute() else (root / ckpt_env)
-
+    ckpt_path = _resolve_model_path(root)
     state.cfg = cfg
     state.classifier = ParkingSlotClassifier(ckpt_path) if ckpt_path.is_file() else None
-    roi_path = cfg["paths"]["roi_file"]
-    rois_env = os.getenv("SMARTPARKING_ROIS_JSON", "").strip()
-    if rois_env:
-        try:
-            state.rois = json.loads(rois_env)
-        except json.JSONDecodeError:
-            state.rois = read_rois(roi_path) if roi_path.is_file() else None
-    else:
-        state.rois = read_rois(roi_path) if roi_path.is_file() else None
     state.store = SupabaseStore()
     state.ir = IRProcessor()
     state.latest_observations = {}
@@ -159,6 +185,91 @@ def _init_state() -> None:
     state.recent_observations = deque(maxlen=40)
     state.recent_ir_events = deque(maxlen=40)
     state.latest_frame_jpeg = {}
+    state.latest_frame_id = {}
+    state.last_db_signature = {}
+    state.last_db_saved_at = {}
+
+    roi_path = cfg["paths"]["roi_file"]
+    cam_id = cfg["camera"]["camera_id"]
+    rois_env = os.getenv("SMARTPARKING_ROIS_JSON", "").strip()
+    state.rois = None
+    if rois_env:
+        try:
+            state.rois = json.loads(rois_env)
+        except json.JSONDecodeError:
+            state.rois = None
+    if state.rois is None and state.store.enabled:
+        state.rois = state.store.load_runtime_state(f"rois:{cam_id}")
+    if state.rois is None and roi_path.is_file():
+        state.rois = read_rois(roi_path)
+    state.initialized = True
+
+
+def _ensure_initialized() -> None:
+    if not state.initialized:
+        _init_state()
+
+
+def _load_active_rois(cam_id: str) -> dict | None:
+    roi_path = state.cfg["paths"]["roi_file"]
+    if _is_cloud_hosted():
+        if state.store.enabled:
+            remote = state.store.load_runtime_state(f"rois:{cam_id}")
+            if remote:
+                state.rois = remote
+        return state.rois
+    if roi_path.is_file():
+        state.rois = read_rois(roi_path)
+    elif state.rois is None and state.store.enabled:
+        state.rois = state.store.load_runtime_state(f"rois:{cam_id}")
+    return state.rois
+
+
+def _persist_frame_and_observation(
+    cam_id: str,
+    img: np.ndarray,
+    rois: dict,
+    obs: dict,
+    raw_bytes: bytes,
+    skip_db_if_unchanged: bool = False,
+) -> dict:
+    state.latest_observations[cam_id] = obs
+    annotated = _render_annotated_jpeg(img, rois, obs)
+    frame_bytes = annotated or raw_bytes
+    state.latest_frame_jpeg[cam_id] = frame_bytes
+    state.latest_frame_id[cam_id] = obs["observation_id"]
+
+    sig = tuple((s["slot_id"], s["prediction"]) for s in obs.get("slots", []))
+    now_m = time.monotonic()
+    prev_sig = state.last_db_signature.get(cam_id)
+    prev_t = state.last_db_saved_at.get(cam_id, 0.0)
+    should_save_db = (
+        not skip_db_if_unchanged
+        or prev_sig != sig
+        or (now_m - prev_t) >= LIVE_DB_HEARTBEAT_S
+    )
+
+    if should_save_db:
+        obs["supabase"] = state.store.save_observation(obs)
+        if obs["supabase"].get("stored"):
+            state.last_db_signature[cam_id] = sig
+            state.last_db_saved_at[cam_id] = now_m
+        state.recent_observations.appendleft(obs)
+    else:
+        obs["supabase"] = {"stored": False, "reason": "unchanged_throttled"}
+
+    # Di lingkungan serverless (Vercel), simpan frame terbaru (~15-30 KB) ke app_runtime_state
+    # agar permintaan GET /camera/latest.jpg dari instance lain tetap menampilkan frame terbaru.
+    if _is_cloud_hosted() and state.store.enabled and len(frame_bytes) <= 220_000:
+        state.store.save_runtime_state(
+            f"latest_frame:{cam_id}",
+            {
+                "observation_id": obs["observation_id"],
+                "timestamp": obs["timestamp"],
+                "jpeg_b64": base64.b64encode(frame_bytes).decode("ascii"),
+            },
+        )
+    return obs
 
 
 @asynccontextmanager
@@ -167,54 +278,63 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Smart Parking Cloud AI API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Smart Parking Cloud AI API", version="1.2.0", lifespan=lifespan)
 
 
 @app.get("/health")
 def health():
+    _ensure_initialized()
     clf = state.classifier
     return {
         "status": "ok" if clf is not None else "model_missing",
         "model": clf.model_name if clf else None,
+        "backend": clf.backend if clf else None,
         "checkpoint": str(clf.checkpoint_path) if clf else None,
         "device": str(clf.device) if clf else None,
         "rois_loaded": state.rois is not None,
         "slots": list(state.rois["slots"].keys()) if state.rois else state.cfg["slots"],
         "supabase_configured": state.store.enabled,
+        "is_cloud_hosted": _is_cloud_hosted(),
     }
 
 
 @app.get("/supabase/check")
 def check_supabase():
+    _ensure_initialized()
     return state.store.check_connection()
 
 
 @app.get("/rois")
-def get_rois():
-    if state.rois is None:
+def get_rois(camera_id: str | None = None):
+    _ensure_initialized()
+    cam_id = camera_id or state.cfg["camera"]["camera_id"]
+    rois = _load_active_rois(cam_id)
+    if rois is None:
         raise HTTPException(status_code=404, detail="ROI belum tersedia di server.")
-    return state.rois
+    return rois
 
 
 @app.post("/rois")
 def update_rois(payload: RoisPayload):
     """Perbarui koordinat ROI aktif di server cloud tanpa perlu rebuild/redeploy."""
+    _ensure_initialized()
     if not payload.slots:
         raise HTTPException(status_code=400, detail="Daftar slots tidak boleh kosong.")
     data = payload.model_dump()
     if not data.get("calibrated_at"):
         data["calibrated_at"] = datetime.now(timezone.utc).isoformat()
     state.rois = data
-    roi_path = state.cfg["paths"]["roi_file"]
     saved_to_disk = False
     try:
-        write_rois(roi_path, data)
+        write_rois(state.cfg["paths"]["roi_file"], data)
         saved_to_disk = True
     except OSError:
         saved_to_disk = False
+    sb_res = state.store.save_runtime_state(f"rois:{data['camera_id']}", data)
     return {
         "updated": True,
         "saved_to_disk": saved_to_disk,
+        "supabase_state": sb_res,
         "camera_id": data["camera_id"],
         "slots": list(data["slots"].keys()),
     }
@@ -226,11 +346,17 @@ async def auto_detect_rois(
     camera_id: str | None = Form(default=None),
     max_slots: int | None = Form(default=None),
 ):
-    """Deteksi otomatis kotak ROI dari frame upload atau langsung dari ESP32-CAM."""
+    """Deteksi otomatis kotak ROI dari frame upload atau langsung dari ESP32-CAM lokal."""
+    _ensure_initialized()
     cam_id = camera_id or state.cfg["camera"]["camera_id"]
     if file is not None:
         raw_bytes = await file.read()
     else:
+        if _is_cloud_hosted():
+            raise HTTPException(
+                status_code=400,
+                detail="Server berjalan di cloud dan tidak dapat mengakses IP lokal ESP32-CAM. Unggah gambar melalui tombol Upload atau gunakan src/calibrate_roi.py --capture --auto lalu src/push_rois.py.",
+            )
         url = state.cfg["camera"]["capture_url"]
         timeout_s = float(state.cfg["camera"].get("timeout_s", 8))
         try:
@@ -238,7 +364,7 @@ async def auto_detect_rois(
         except Exception as exc:
             raise HTTPException(
                 status_code=503,
-                detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab http://10.146.8.76/ jika masih terbuka atau tekan RST.",
+                detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab kamera jika masih terbuka atau tekan RST.",
             )
 
     img = _decode_image_bytes(raw_bytes)
@@ -256,15 +382,12 @@ async def auto_detect_rois(
         saved_to_disk = True
     except OSError:
         saved_to_disk = False
+    state.store.save_runtime_state(f"rois:{cam_id}", rois)
 
     obs = None
     if state.classifier is not None:
         obs = state.classifier.predict_frame(img, rois, camera_id=cam_id)
-        state.latest_observations[cam_id] = obs
-        annotated = _render_annotated_jpeg(img, rois, obs)
-        state.latest_frame_jpeg[cam_id] = annotated or raw_bytes
-        obs["supabase"] = state.store.save_observation(obs)
-        state.recent_observations.appendleft(obs)
+        obs = _persist_frame_and_observation(cam_id, img, rois, obs, raw_bytes, skip_db_if_unchanged=False)
 
     return {
         "detected": True,
@@ -277,6 +400,7 @@ async def auto_detect_rois(
 
 @app.post("/predict/slot")
 async def predict_slot(file: UploadFile = File(...)):
+    _ensure_initialized()
     if state.classifier is None:
         raise HTTPException(status_code=503, detail="Model checkpoint belum dimuat.")
     img = _decode_image_bytes(await file.read())
@@ -289,41 +413,48 @@ async def predict_frame(
     camera_id: str | None = Form(default=None),
     observation_id: str | None = Form(default=None),
     rois_json: str | None = Form(default=None),
+    skip_db_if_unchanged: bool = Query(default=False),
 ):
+    _ensure_initialized()
     if state.classifier is None:
         raise HTTPException(status_code=503, detail="Model checkpoint belum dimuat.")
 
-    rois = state.rois
+    cam_id = camera_id or state.cfg["camera"]["camera_id"]
+    rois = _load_active_rois(cam_id)
     if rois_json:
         try:
             rois = json.loads(rois_json)
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail=f"rois_json tidak valid: {exc}")
     if not rois or "slots" not in rois:
-        raise HTTPException(status_code=400, detail="ROIs belum tersedia (sediakan data/rois.json atau rois_json).")
+        raise HTTPException(status_code=400, detail="ROIs belum tersedia (sediakan data/rois.json, POST /rois, atau rois_json).")
 
     raw_bytes = await file.read()
     img = _decode_image_bytes(raw_bytes)
-    cam_id = camera_id or state.cfg["camera"]["camera_id"]
     obs = state.classifier.predict_frame(img, rois, camera_id=cam_id, observation_id=observation_id)
-    state.latest_observations[cam_id] = obs
-    annotated = _render_annotated_jpeg(img, rois, obs)
-    state.latest_frame_jpeg[cam_id] = annotated or raw_bytes
-    obs["supabase"] = state.store.save_observation(obs)
-    state.recent_observations.appendleft(obs)
-    return obs
+    return _persist_frame_and_observation(
+        cam_id, img, rois, obs, raw_bytes, skip_db_if_unchanged=skip_db_if_unchanged
+    )
 
 
 @app.post("/capture/predict")
-def capture_and_predict(camera_id: str | None = None):
-    """Tarik 1 frame langsung dari ESP32-CAM (config.json), jalankan inferensi, & simpan ke Supabase."""
+def capture_and_predict(
+    camera_id: str | None = None,
+    skip_db_if_unchanged: bool = Query(default=False),
+):
+    """Tarik 1 frame langsung dari ESP32-CAM lokal (config.json), jalankan inferensi, & simpan ke Supabase."""
+    _ensure_initialized()
     if state.classifier is None:
         raise HTTPException(status_code=503, detail="Model checkpoint belum dimuat.")
-    # Muat ulang rois.json bila baru saja dikalibrasi saat server sudah berjalan
-    roi_path = state.cfg["paths"]["roi_file"]
-    if roi_path.is_file():
-        state.rois = read_rois(roi_path)
-    if not state.rois or "slots" not in state.rois:
+    if _is_cloud_hosted():
+        raise HTTPException(
+            status_code=400,
+            detail="Mode cloud (Vercel) tidak dapat mengakses IP lokal ESP32-CAM. Aktifkan ENABLE_CLOUD_AUTO_PUSH di ESP32-CAM atau unggah gambar lewat dashboard.",
+        )
+
+    cam_id = camera_id or state.cfg["camera"]["camera_id"]
+    rois = _load_active_rois(cam_id)
+    if not rois or "slots" not in rois:
         raise HTTPException(status_code=400, detail="data/rois.json belum tersedia. Jalankan calibrate_roi.py --capture.")
 
     url = state.cfg["camera"]["capture_url"]
@@ -333,24 +464,38 @@ def capture_and_predict(camera_id: str | None = None):
     except Exception as exc:
         raise HTTPException(
             status_code=503,
-            detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab http://10.146.8.76/ jika masih terbuka atau tekan RST.",
+            detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab kamera jika masih terbuka atau tekan RST.",
         )
 
     img = _decode_image_bytes(raw_bytes)
-    cam_id = camera_id or state.cfg["camera"]["camera_id"]
-    obs = state.classifier.predict_frame(img, state.rois, camera_id=cam_id)
-    state.latest_observations[cam_id] = obs
-    annotated = _render_annotated_jpeg(img, state.rois, obs)
-    state.latest_frame_jpeg[cam_id] = annotated or raw_bytes
-    obs["supabase"] = state.store.save_observation(obs)
-    state.recent_observations.appendleft(obs)
-    return obs
+    obs = state.classifier.predict_frame(img, rois, camera_id=cam_id)
+    return _persist_frame_and_observation(
+        cam_id, img, rois, obs, raw_bytes, skip_db_if_unchanged=skip_db_if_unchanged
+    )
 
 
 @app.get("/camera/latest.jpg")
 def latest_camera_frame(camera_id: str | None = None):
+    _ensure_initialized()
     cam_id = camera_id or state.cfg["camera"]["camera_id"]
-    jpg = state.latest_frame_jpeg.get(cam_id)
+    jpg = None
+    if _is_cloud_hosted() and state.store.enabled:
+        saved = state.store.load_runtime_state(f"latest_frame:{cam_id}")
+        if saved and saved.get("jpeg_b64"):
+            try:
+                jpg = base64.b64decode(saved["jpeg_b64"])
+            except Exception:
+                jpg = None
+    if jpg is None:
+        jpg = state.latest_frame_jpeg.get(cam_id)
+    if jpg is None and state.store.enabled and not _is_cloud_hosted():
+        saved = state.store.load_runtime_state(f"latest_frame:{cam_id}")
+        if saved and saved.get("jpeg_b64"):
+            try:
+                jpg = base64.b64decode(saved["jpeg_b64"])
+                state.latest_frame_jpeg[cam_id] = jpg
+            except Exception:
+                jpg = None
     if jpg is None:
         raise HTTPException(status_code=404, detail=f"Belum ada frame tersimpan untuk {cam_id}.")
     return Response(content=jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
@@ -358,8 +503,14 @@ def latest_camera_frame(camera_id: str | None = None):
 
 @app.get("/observations/latest")
 def latest_observations(camera_id: str | None = None):
+    _ensure_initialized()
     if camera_id:
         obs = state.latest_observations.get(camera_id)
+        if state.store.enabled and (obs is None or _is_cloud_hosted()):
+            sb_obs = state.store.fetch_recent_observations(limit=1)
+            if sb_obs and sb_obs[0].get("camera_id") == camera_id:
+                if obs is None or _is_newer_iso(sb_obs[0].get("timestamp"), obs.get("timestamp")):
+                    obs = sb_obs[0]
         if obs is None:
             raise HTTPException(status_code=404, detail=f"Belum ada observasi untuk {camera_id}.")
         return obs
@@ -368,6 +519,7 @@ def latest_observations(camera_id: str | None = None):
 
 @app.post("/events/ir")
 def ingest_ir_event(payload: IREventPayload):
+    _ensure_initialized()
     ev = payload.model_dump()
     accepted = state.ir.ingest(ev)
     ir_entry, ir_exit = state.ir.features_at(ev["timestamp"])
@@ -391,6 +543,7 @@ def ingest_ir_event(payload: IREventPayload):
 
 @app.get("/events/ir/status")
 def ir_event_status():
+    _ensure_initialized()
     now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     ir_entry, ir_exit = state.ir.features_at(now_iso)
     return {
@@ -407,8 +560,11 @@ def ir_event_status():
 
 @app.post("/telemetry/edge")
 def ingest_edge_telemetry(payload: EdgeTelemetryPayload):
+    _ensure_initialized()
     data = payload.model_dump()
+    data["received_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     state.latest_telemetry[data["device_id"]] = data
+    state.store.save_runtime_state(f"telemetry:{data['device_id']}", data)
     return {
         "received": True,
         "device_id": data["device_id"],
@@ -420,8 +576,11 @@ def ingest_edge_telemetry(payload: EdgeTelemetryPayload):
 
 @app.get("/telemetry/latest")
 def latest_edge_telemetry(device_id: str | None = None):
+    _ensure_initialized()
     if device_id:
         item = state.latest_telemetry.get(device_id)
+        if item is None and state.store.enabled:
+            item = state.store.load_runtime_state(f"telemetry:{device_id}")
         if item is None:
             raise HTTPException(status_code=404, detail=f"Belum ada telemetri untuk {device_id}.")
         return item
@@ -431,10 +590,9 @@ def latest_edge_telemetry(device_id: str | None = None):
 @app.get("/dashboard/state")
 def dashboard_state(camera_id: str | None = None):
     """Kembalikan snapshot state lengkap untuk dashboard web monitoring realtime."""
+    _ensure_initialized()
     cam_id = camera_id or state.cfg["camera"]["camera_id"]
-    roi_path = state.cfg["paths"]["roi_file"]
-    if state.rois is None and roi_path.is_file():
-        state.rois = read_rois(roi_path)
+    rois = _load_active_rois(cam_id)
 
     now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     ir_entry, ir_exit = state.ir.features_at(now_iso)
@@ -456,23 +614,45 @@ def dashboard_state(camera_id: str | None = None):
                 seen_ir.add(key)
 
     latest_obs = state.latest_observations.get(cam_id)
-    if latest_obs is None and recent_obs:
-        latest_obs = recent_obs[0]
+    if recent_obs:
+        for row in recent_obs:
+            if row.get("camera_id") == cam_id and row.get("slots"):
+                if latest_obs is None or _is_newer_iso(row.get("timestamp"), latest_obs.get("timestamp")):
+                    latest_obs = row
+                break
+        if latest_obs is None:
+            latest_obs = recent_obs[0]
 
-    latest_tel = None
-    if state.latest_telemetry:
-        latest_tel = next(iter(state.latest_telemetry.values()))
+    latest_tel = next(iter(state.latest_telemetry.values())) if state.latest_telemetry else None
+    if state.store.enabled and (latest_tel is None or _is_cloud_hosted()):
+        remote_tel = state.store.load_runtime_state("telemetry:ESP32_MAIN_01")
+        if remote_tel and (
+            latest_tel is None
+            or _is_newer_iso(remote_tel.get("received_at"), latest_tel.get("received_at"))
+        ):
+            latest_tel = remote_tel
+
+    has_frame = cam_id in state.latest_frame_jpeg
+    latest_frame_id = state.latest_frame_id.get(cam_id)
+    if state.store.enabled and (not has_frame or _is_cloud_hosted()):
+        remote_frame_ts = state.store.load_runtime_state_meta(f"latest_frame:{cam_id}")
+        if remote_frame_ts:
+            has_frame = True
+            latest_frame_id = remote_frame_ts
 
     return {
         "server_time": now_iso,
         "camera_id": cam_id,
         "capture_url": state.cfg["camera"]["capture_url"],
+        "is_cloud_hosted": _is_cloud_hosted(),
         "model": state.classifier.model_name if state.classifier else None,
+        "backend": state.classifier.backend if state.classifier else None,
         "device": str(state.classifier.device) if state.classifier else None,
-        "rois_loaded": state.rois is not None,
-        "slots": list(state.rois["slots"].keys()) if state.rois else state.cfg["slots"],
+        "rois_loaded": rois is not None,
+        "slots": list(rois["slots"].keys()) if rois else state.cfg["slots"],
         "supabase_configured": state.store.enabled,
-        "has_latest_frame": cam_id in state.latest_frame_jpeg,
+        "has_latest_frame": has_frame,
+        "latest_frame_id": latest_frame_id,
         "latest_observation": latest_obs,
         "latest_telemetry": latest_tel,
         "ir_status": {
@@ -489,6 +669,7 @@ def dashboard_state(camera_id: str | None = None):
 
 
 def _load_dashboard_html() -> str:
+    _ensure_initialized()
     html_path = state.cfg["_root"] / "web" / "dashboard.html"
     if not html_path.is_file():
         raise HTTPException(status_code=404, detail="File web/dashboard.html tidak ditemukan.")
