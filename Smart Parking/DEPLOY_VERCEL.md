@@ -56,13 +56,16 @@ Setelah status **Ready**, aplikasi live permanen kamu aktif di:
 
 Karena server berada di internet publik (Vercel tidak dapat memanggil IP lokal `10.146.8.76`):
 
-### A. Sinkronkan Kalibrasi ROI Pertama Kali (atau Kapan Saja Kamera Bergeser)
-1. Kalibrasi di laptop seperti biasa: `.\.venv\Scripts\python.exe src/calibrate_roi.py --capture --auto` (atau `--grid 1x6` / manual).
-2. Kirim ke server Vercel (otomatis tersimpan permanen di Supabase `app_runtime_state`):
+### A. Atur Kotak ROI Langsung di Web (Tanpa Laptop) atau Sinkronkan dari Lokal
+1. **Cara termudah (langsung di browser Vercel):** begitu ESP32-CAM mengirim frame pertama (atau setelah mengunggah 1 foto lewat **Upload & Prediksi**), klik tombol **`Edit ROI`** di dashboard:
+   - Pakai **`Gambar Slot`** untuk menggambar kotak satu per satu, menggeser, mengubah ukuran, atau mengganti nama slot, **atau**
+   - Pakai **`Grid Cepat`** (atur `Baris` × `Kolom`, mis. `1 × 6`), seret 1 kotak besar di area parkir untuk langsung membagi slot otomatis.
+   - Klik **`Simpan & Prediksi`** — ROI langsung tersimpan permanen di Supabase (`app_runtime_state`) dan frame aktif langsung diprediksi!
+2. **Atau sinkronkan dari laptop** (jika sudah kalibrasi dengan `src/calibrate_roi.py`):
    ```powershell
    .\.venv\Scripts\python.exe src/push_rois.py --api https://<nama-proyek>.vercel.app
    ```
-   *(Atau langsung unggah 1 foto area parkir melalui tombol **Upload & Auto-Detect ROI** di dashboard Vercel!)*
+   *(Jika garis pembatas slot sangat kontras, kamu juga bisa klik **Auto-Detect ROI** langsung dari frame aktif di dashboard.)*
 
 ### B. Real-Time Scan Otomatis dari ESP32-CAM (Pakai Baterai / Power Bank)
 Edit [firmware/esp32_cam_arduino/config.h](firmware/esp32_cam_arduino/config.h):

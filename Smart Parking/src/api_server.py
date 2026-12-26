@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import time
+import uuid
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -100,7 +101,9 @@ class AppState:
     recent_observations: deque[dict]
     recent_ir_events: deque[dict]
     latest_frame_jpeg: dict[str, bytes]
+    latest_raw_jpeg: dict[str, bytes]
     latest_frame_id: dict[str, str]
+    last_raw_saved_at: dict[str, float]
     last_db_signature: dict[str, tuple[tuple[str, str], ...]]
     last_db_saved_at: dict[str, float]
 
@@ -185,7 +188,9 @@ def _init_state() -> None:
     state.recent_observations = deque(maxlen=40)
     state.recent_ir_events = deque(maxlen=40)
     state.latest_frame_jpeg = {}
+    state.latest_raw_jpeg = {}
     state.latest_frame_id = {}
+    state.last_raw_saved_at = {}
     state.last_db_signature = {}
     state.last_db_saved_at = {}
 
@@ -225,6 +230,40 @@ def _load_active_rois(cam_id: str) -> dict | None:
     return state.rois
 
 
+def _encode_clean_jpeg(img: np.ndarray, raw_bytes: bytes) -> bytes:
+    """Pastikan frame mentah berukuran ringkas (<= 240 KB) tanpa mengubah dimensi piksel untuk editor ROI."""
+    if raw_bytes.startswith(b"\xff\xd8") and len(raw_bytes) <= 240_000:
+        return raw_bytes
+    for quality in (82, 72, 60):
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+        if ok and len(buf) <= 240_000:
+            return buf.tobytes()
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 55])
+    return buf.tobytes() if ok else raw_bytes
+
+
+def _get_latest_raw_bytes(cam_id: str) -> bytes | None:
+    jpg = None
+    if _is_cloud_hosted() and state.store.enabled:
+        saved = state.store.load_runtime_state(f"latest_raw_frame:{cam_id}")
+        if saved and saved.get("jpeg_b64"):
+            try:
+                jpg = base64.b64decode(saved["jpeg_b64"])
+            except Exception:
+                jpg = None
+    if jpg is None:
+        jpg = state.latest_raw_jpeg.get(cam_id)
+    if jpg is None and state.store.enabled and not _is_cloud_hosted():
+        saved = state.store.load_runtime_state(f"latest_raw_frame:{cam_id}")
+        if saved and saved.get("jpeg_b64"):
+            try:
+                jpg = base64.b64decode(saved["jpeg_b64"])
+                state.latest_raw_jpeg[cam_id] = jpg
+            except Exception:
+                jpg = None
+    return jpg
+
+
 def _persist_frame_and_observation(
     cam_id: str,
     img: np.ndarray,
@@ -234,8 +273,10 @@ def _persist_frame_and_observation(
     skip_db_if_unchanged: bool = False,
 ) -> dict:
     state.latest_observations[cam_id] = obs
+    clean_raw = _encode_clean_jpeg(img, raw_bytes)
+    state.latest_raw_jpeg[cam_id] = clean_raw
     annotated = _render_annotated_jpeg(img, rois, obs)
-    frame_bytes = annotated or raw_bytes
+    frame_bytes = annotated or clean_raw
     state.latest_frame_jpeg[cam_id] = frame_bytes
     state.latest_frame_id[cam_id] = obs["observation_id"]
 
@@ -259,8 +300,8 @@ def _persist_frame_and_observation(
         obs["supabase"] = {"stored": False, "reason": "unchanged_throttled"}
 
     # Di lingkungan serverless (Vercel), simpan frame terbaru (~15-30 KB) ke app_runtime_state
-    # agar permintaan GET /camera/latest.jpg dari instance lain tetap menampilkan frame terbaru.
-    if _is_cloud_hosted() and state.store.enabled and len(frame_bytes) <= 220_000:
+    # agar permintaan GET /camera/latest.jpg & Web ROI Editor lintas instance selalu sinkron.
+    if _is_cloud_hosted() and state.store.enabled and len(frame_bytes) <= 260_000:
         state.store.save_runtime_state(
             f"latest_frame:{cam_id}",
             {
@@ -269,6 +310,23 @@ def _persist_frame_and_observation(
                 "jpeg_b64": base64.b64encode(frame_bytes).decode("ascii"),
             },
         )
+    prev_raw_t = state.last_raw_saved_at.get(cam_id, 0.0)
+    if (
+        _is_cloud_hosted()
+        and state.store.enabled
+        and len(clean_raw) <= 260_000
+        and (not skip_db_if_unchanged or (now_m - prev_raw_t) >= 5.0)
+    ):
+        res_raw = state.store.save_runtime_state(
+            f"latest_raw_frame:{cam_id}",
+            {
+                "observation_id": obs["observation_id"],
+                "timestamp": obs["timestamp"],
+                "jpeg_b64": base64.b64encode(clean_raw).decode("ascii"),
+            },
+        )
+        if res_raw.get("stored"):
+            state.last_raw_saved_at[cam_id] = now_m
     return obs
 
 
@@ -315,14 +373,18 @@ def get_rois(camera_id: str | None = None):
 
 
 @app.post("/rois")
-def update_rois(payload: RoisPayload):
-    """Perbarui koordinat ROI aktif di server cloud tanpa perlu rebuild/redeploy."""
+def update_rois(
+    payload: RoisPayload,
+    repredict: bool = Query(default=False),
+):
+    """Perbarui koordinat ROI aktif di server cloud (opsional: langsung prediksi ulang frame terakhir)."""
     _ensure_initialized()
     if not payload.slots:
         raise HTTPException(status_code=400, detail="Daftar slots tidak boleh kosong.")
     data = payload.model_dump()
     if not data.get("calibrated_at"):
         data["calibrated_at"] = datetime.now(timezone.utc).isoformat()
+    cam_id = data["camera_id"]
     state.rois = data
     saved_to_disk = False
     try:
@@ -330,13 +392,25 @@ def update_rois(payload: RoisPayload):
         saved_to_disk = True
     except OSError:
         saved_to_disk = False
-    sb_res = state.store.save_runtime_state(f"rois:{data['camera_id']}", data)
+    sb_res = state.store.save_runtime_state(f"rois:{cam_id}", data)
+
+    obs = None
+    if repredict and state.classifier is not None:
+        raw_bytes = _get_latest_raw_bytes(cam_id)
+        if raw_bytes:
+            img = _decode_image_bytes(raw_bytes)
+            obs = state.classifier.predict_frame(img, data, camera_id=cam_id)
+            obs = _persist_frame_and_observation(
+                cam_id, img, data, obs, raw_bytes, skip_db_if_unchanged=False
+            )
+
     return {
         "updated": True,
         "saved_to_disk": saved_to_disk,
         "supabase_state": sb_res,
-        "camera_id": data["camera_id"],
+        "camera_id": cam_id,
         "slots": list(data["slots"].keys()),
+        "observation": obs,
     }
 
 
@@ -345,27 +419,38 @@ async def auto_detect_rois(
     file: UploadFile | None = File(default=None),
     camera_id: str | None = Form(default=None),
     max_slots: int | None = Form(default=None),
+    use_latest: bool = Query(default=False),
 ):
-    """Deteksi otomatis kotak ROI dari frame upload atau langsung dari ESP32-CAM lokal."""
+    """Deteksi otomatis kotak ROI dari frame upload, frame live terakhir, atau langsung dari ESP32-CAM lokal."""
     _ensure_initialized()
     cam_id = camera_id or state.cfg["camera"]["camera_id"]
     if file is not None:
         raw_bytes = await file.read()
-    else:
-        if _is_cloud_hosted():
+    elif use_latest:
+        raw_bytes = _get_latest_raw_bytes(cam_id)
+        if not raw_bytes:
             raise HTTPException(
                 status_code=400,
-                detail="Server berjalan di cloud dan tidak dapat mengakses IP lokal ESP32-CAM. Unggah gambar melalui tombol Upload atau gunakan src/calibrate_roi.py --capture --auto lalu src/push_rois.py.",
+                detail="Belum ada frame terakhir di server untuk auto-detect. Unggah gambar atau tunggu kiriman ESP32-CAM.",
             )
-        url = state.cfg["camera"]["capture_url"]
-        timeout_s = float(state.cfg["camera"].get("timeout_s", 8))
-        try:
-            raw_bytes, _, _ = fetch_jpeg(url, timeout_s)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=503,
-                detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab kamera jika masih terbuka atau tekan RST.",
-            )
+    else:
+        if _is_cloud_hosted():
+            raw_bytes = _get_latest_raw_bytes(cam_id)
+            if not raw_bytes:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Server berjalan di cloud dan belum menerima frame ESP32-CAM. Unggah gambar melalui tombol Upload atau gunakan src/calibrate_roi.py --capture --auto lalu src/push_rois.py.",
+                )
+        else:
+            url = state.cfg["camera"]["capture_url"]
+            timeout_s = float(state.cfg["camera"].get("timeout_s", 8))
+            try:
+                raw_bytes, _, _ = fetch_jpeg(url, timeout_s)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"ESP32-CAM ({url}) tidak merespons: {exc}. Tutup tab kamera jika masih terbuka atau tekan RST.",
+                )
 
     img = _decode_image_bytes(raw_bytes)
     rois, meta = detect_parking_slots_auto(img, camera_id=cam_id, max_slots=max_slots)
@@ -426,11 +511,36 @@ async def predict_frame(
             rois = json.loads(rois_json)
         except json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail=f"rois_json tidak valid: {exc}")
-    if not rois or "slots" not in rois:
-        raise HTTPException(status_code=400, detail="ROIs belum tersedia (sediakan data/rois.json, POST /rois, atau rois_json).")
 
     raw_bytes = await file.read()
     img = _decode_image_bytes(raw_bytes)
+    if not rois or "slots" not in rois or not rois["slots"]:
+        clean_raw = _encode_clean_jpeg(img, raw_bytes)
+        frame_id = observation_id or f"RAW_{uuid.uuid4().hex[:10].upper()}"
+        ts = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        state.latest_raw_jpeg[cam_id] = clean_raw
+        state.latest_frame_jpeg[cam_id] = clean_raw
+        state.latest_frame_id[cam_id] = frame_id
+        if _is_cloud_hosted() and state.store.enabled and len(clean_raw) <= 260_000:
+            payload_b64 = {
+                "observation_id": frame_id,
+                "timestamp": ts,
+                "jpeg_b64": base64.b64encode(clean_raw).decode("ascii"),
+            }
+            state.store.save_runtime_state(f"latest_frame:{cam_id}", payload_b64)
+            state.store.save_runtime_state(f"latest_raw_frame:{cam_id}", payload_b64)
+        return {
+            "camera_id": cam_id,
+            "observation_id": frame_id,
+            "timestamp": ts,
+            "model": state.classifier.model_name,
+            "inference_ms": 0.0,
+            "slots": [],
+            "awaiting_roi": True,
+            "supabase": {"stored": False, "reason": "awaiting_roi"},
+            "message": "Frame diterima. Gunakan tombol Edit ROI atau Auto-Detect ROI di dashboard untuk menandai slot parkir.",
+        }
+
     obs = state.classifier.predict_frame(img, rois, camera_id=cam_id, observation_id=observation_id)
     return _persist_frame_and_observation(
         cam_id, img, rois, obs, raw_bytes, skip_db_if_unchanged=skip_db_if_unchanged
@@ -475,11 +585,13 @@ def capture_and_predict(
 
 
 @app.get("/camera/latest.jpg")
-def latest_camera_frame(camera_id: str | None = None):
+def latest_camera_frame(camera_id: str | None = None, raw: bool = Query(default=False)):
     _ensure_initialized()
     cam_id = camera_id or state.cfg["camera"]["camera_id"]
     jpg = None
-    if _is_cloud_hosted() and state.store.enabled:
+    if raw:
+        jpg = _get_latest_raw_bytes(cam_id)
+    if jpg is None and _is_cloud_hosted() and state.store.enabled:
         saved = state.store.load_runtime_state(f"latest_frame:{cam_id}")
         if saved and saved.get("jpeg_b64"):
             try:

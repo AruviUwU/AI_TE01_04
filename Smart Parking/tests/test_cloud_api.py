@@ -281,6 +281,8 @@ class CloudAPITests(unittest.TestCase):
             state.cfg["paths"]["roi_file"] = prev_roi_path
 
     def test_live_scan_throttle_and_cloud_mode(self) -> None:
+        from api_server import state
+
         img_a = cv2.imread(str(self.empty_img))
         img_b = cv2.imread(str(self.occ_img))
         frame = np.hstack([img_a, img_b])
@@ -303,8 +305,33 @@ class CloudAPITests(unittest.TestCase):
         self.assertTrue(st["has_latest_frame"])
         self.assertEqual(st["latest_frame_id"], "OBS_LIVE_01")
 
+        # Raw frame endpoint untuk Web ROI Editor
+        r_raw = self.client.get("/camera/latest.jpg", params={"camera_id": "CAM_01", "raw": "true"})
+        self.assertEqual(r_raw.status_code, 200)
+        self.assertEqual(r_raw.headers["content-type"], "image/jpeg")
+
+        # Simpan ROI dari Web ROI Editor dengan repredict=true langsung menghasilkan observasi baru
+        prev_rois = state.rois
+        prev_roi_path = state.cfg["paths"]["roi_file"]
+        try:
+            state.cfg["paths"]["roi_file"] = Path(self._tmp_dir.name) / "rois_repredict.json"
+            r_rep = self.client.post(
+                "/rois?repredict=true",
+                json={"camera_id": "CAM_01", **rois},
+            )
+            self.assertEqual(r_rep.status_code, 200)
+            rep_body = r_rep.json()
+            self.assertTrue(rep_body["updated"])
+            self.assertIsNotNone(rep_body["observation"])
+            preds = {s["slot_id"]: s["prediction"] for s in rep_body["observation"]["slots"]}
+            self.assertEqual(preds, {"A01": "EMPTY", "A02": "OCCUPIED"})
+        finally:
+            state.rois = prev_rois
+            state.cfg["paths"]["roi_file"] = prev_roi_path
+
         # Simulasikan lingkungan Vercel Fluid Compute
         prev_vercel = os.environ.get("VERCEL")
+        prev_raw_map = dict(state.latest_raw_jpeg)
         os.environ["VERCEL"] = "1"
         try:
             h = self.client.get("/health").json()
@@ -315,10 +342,29 @@ class CloudAPITests(unittest.TestCase):
             self.assertEqual(cap.status_code, 400)
             self.assertIn("cloud", cap.json()["detail"].lower())
 
+            # Jika belum ada frame raw di cloud, auto-detect tanpa file mengembalikan 400
+            state.latest_raw_jpeg.clear()
             auto = self.client.post("/rois/auto")
             self.assertEqual(auto.status_code, 400)
             self.assertIn("cloud", auto.json()["detail"].lower())
+
+            # Jika belum ada ROI sama sekali, frame ESP32-CAM tetap diterima & disimpan agar bisa ditandai di Web ROI Editor
+            prev_rois2 = state.rois
+            state.rois = None
+            try:
+                r_wait = self.client.post(
+                    "/predict/frame",
+                    files={"file": ("esp32.jpg", buf.tobytes(), "image/jpeg")},
+                    data={"camera_id": "CAM_01"},
+                )
+                self.assertEqual(r_wait.status_code, 200)
+                self.assertTrue(r_wait.json().get("awaiting_roi"))
+                r_raw2 = self.client.get("/camera/latest.jpg", params={"camera_id": "CAM_01", "raw": "true"})
+                self.assertEqual(r_raw2.status_code, 200)
+            finally:
+                state.rois = prev_rois2
         finally:
+            state.latest_raw_jpeg = prev_raw_map
             if prev_vercel is None:
                 os.environ.pop("VERCEL", None)
             else:

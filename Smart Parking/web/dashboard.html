@@ -279,6 +279,81 @@
       display: block;
     }
 
+    .roi-canvas {
+      position: absolute;
+      cursor: crosshair;
+      touch-action: none;
+      z-index: 4;
+    }
+
+    .roi-toolbar {
+      margin-top: 12px;
+      padding: 12px 14px;
+      background: var(--bg-inset);
+      border: 1px solid var(--accent-amber-border);
+      border-radius: var(--radius-control);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .roi-toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .roi-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .roi-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .roi-input {
+      min-height: 44px;
+      width: 66px;
+      padding: 0 10px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .roi-input.slot-id-input {
+      width: 84px;
+      text-transform: uppercase;
+    }
+
+    .roi-input:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+
+    .roi-input:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .roi-hint {
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
     .camera-empty {
       padding: 24px;
       text-align: center;
@@ -610,16 +685,50 @@
           <div class="actions">
             <input type="file" id="fileUploadInput" accept="image/*" hidden>
             <button type="button" class="btn" id="btnUploadFrame">Upload &amp; Prediksi</button>
+            <button type="button" class="btn btn-toggle" id="btnEditRoi" aria-pressed="false">Edit ROI</button>
             <button type="button" class="btn" id="btnAutoRoi">Auto-Detect ROI</button>
           </div>
         </div>
 
         <div class="camera-stage" id="cameraStage">
           <img id="cameraImg" alt="Frame terbaru ESP32-CAM dengan kotak ROI okupansi slot parkir">
+          <canvas id="roiCanvas" class="roi-canvas" hidden aria-label="Kanvas editor kotak ROI slot parkir"></canvas>
           <div class="camera-empty" id="cameraEmpty">
             <h3>Belum ada frame di sesi server ini</h3>
             <p id="cameraEmptyText">Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.</p>
             <button type="button" class="btn btn-primary" id="btnCaptureEmpty">Ambil Frame Sekarang</button>
+          </div>
+        </div>
+
+        <div class="roi-toolbar" id="roiToolbar" hidden>
+          <div class="roi-toolbar-row">
+            <div class="roi-group">
+              <button type="button" class="btn btn-toggle" id="btnRoiModeDraw" aria-pressed="true">Gambar Slot</button>
+              <button type="button" class="btn btn-toggle" id="btnRoiModeGrid" aria-pressed="false">Grid Cepat</button>
+              <div class="roi-group" id="roiGridOpts" hidden>
+                <label class="roi-field" for="roiGridRows">Baris
+                  <input type="number" class="roi-input" id="roiGridRows" min="1" max="6" value="1">
+                </label>
+                <label class="roi-field" for="roiGridCols">Kolom
+                  <input type="number" class="roi-input" id="roiGridCols" min="1" max="12" value="6">
+                </label>
+              </div>
+            </div>
+            <span class="roi-hint" id="roiHint">Seret di foto untuk membuat kotak slot. Klik kotak untuk geser atau ubah ukuran.</span>
+          </div>
+          <div class="roi-toolbar-row">
+            <div class="roi-group">
+              <label class="roi-field" for="roiSlotName">Slot
+                <input type="text" class="roi-input slot-id-input" id="roiSlotName" maxlength="10" placeholder="A01" disabled>
+              </label>
+              <button type="button" class="btn" id="btnRoiDelete" disabled>Hapus Slot</button>
+              <button type="button" class="btn" id="btnRoiUndo" disabled>Undo</button>
+              <button type="button" class="btn" id="btnRoiClear">Kosongkan</button>
+            </div>
+            <div class="roi-group">
+              <button type="button" class="btn" id="btnRoiCancel">Batal</button>
+              <button type="button" class="btn btn-primary" id="btnRoiSave">Simpan &amp; Prediksi</button>
+            </div>
           </div>
         </div>
 
@@ -709,6 +818,7 @@
       btnLiveScan: document.getElementById("btnLiveScan"),
       btnUploadFrame: document.getElementById("btnUploadFrame"),
       fileUploadInput: document.getElementById("fileUploadInput"),
+      btnEditRoi: document.getElementById("btnEditRoi"),
       btnAutoRoi: document.getElementById("btnAutoRoi"),
       btnAuto: document.getElementById("btnAuto"),
       btnRefresh: document.getElementById("btnRefresh"),
@@ -716,7 +826,22 @@
       alertText: document.getElementById("alertText"),
       btnDismissAlert: document.getElementById("btnDismissAlert"),
       obsMeta: document.getElementById("obsMeta"),
+      cameraStage: document.getElementById("cameraStage"),
       cameraImg: document.getElementById("cameraImg"),
+      roiCanvas: document.getElementById("roiCanvas"),
+      roiToolbar: document.getElementById("roiToolbar"),
+      btnRoiModeDraw: document.getElementById("btnRoiModeDraw"),
+      btnRoiModeGrid: document.getElementById("btnRoiModeGrid"),
+      roiGridOpts: document.getElementById("roiGridOpts"),
+      roiGridRows: document.getElementById("roiGridRows"),
+      roiGridCols: document.getElementById("roiGridCols"),
+      roiHint: document.getElementById("roiHint"),
+      roiSlotName: document.getElementById("roiSlotName"),
+      btnRoiDelete: document.getElementById("btnRoiDelete"),
+      btnRoiUndo: document.getElementById("btnRoiUndo"),
+      btnRoiClear: document.getElementById("btnRoiClear"),
+      btnRoiCancel: document.getElementById("btnRoiCancel"),
+      btnRoiSave: document.getElementById("btnRoiSave"),
       cameraEmpty: document.getElementById("cameraEmpty"),
       cameraEmptyText: document.getElementById("cameraEmptyText"),
       bayGrid: document.getElementById("bayGrid"),
@@ -753,6 +878,22 @@
     let uploadMode = "predict";
     let lastFrameObsId = null;
     let simEventId = Math.floor(Date.now() / 1000) % 100000;
+
+    // State editor ROI interaktif langsung di browser
+    const roiEditor = {
+      active: false,
+      mode: "draw", // "draw" | "grid"
+      boxes: [],    // [{ id, x, y, w, h }] dalam koordinat piksel gambar asli
+      history: [],
+      selectedIdx: -1,
+      drag: null,   // { type: "draw"|"grid"|"move"|"resize", startX, startY, curX, curY, origBox }
+      natW: 640,
+      natH: 480,
+      scaleX: 1,
+      scaleY: 1,
+      resumeAuto: false,
+      resumeLive: false,
+    };
 
     function esc(val) {
       return String(val == null ? "" : val)
@@ -818,7 +959,9 @@
         ui.btnCapture.hidden = true;
         ui.btnLiveScan.hidden = true;
         ui.btnCaptureEmpty.textContent = "Upload Gambar Parkir";
-        if (!ui.btnAutoRoi.disabled) ui.btnAutoRoi.textContent = "Upload & Auto-Detect ROI";
+        if (!ui.btnAutoRoi.disabled) {
+          ui.btnAutoRoi.textContent = data.has_latest_frame ? "Auto-Detect ROI" : "Upload & Auto-Detect ROI";
+        }
         ui.cameraEmptyText.textContent = "Server berjalan di mode cloud. Unggah foto area parkir atau aktifkan ESP32-CAM auto-push untuk memulai deteksi slot secara real-time.";
       } else {
         ui.btnCapture.hidden = false;
@@ -828,20 +971,22 @@
         ui.cameraEmptyText.textContent = "Klik tombol di bawah untuk mengambil gambar langsung dari ESP32-CAM, menjalankan inferensi MobileNetV3-Small, dan menyimpan hasilnya ke Supabase.";
       }
 
-      // Frame kamera (hanya muat ulang gambar saat latest_frame_id/observation_id berubah agar tidak berkedip)
+      // Frame kamera (jangan timpa gambar raw saat user sedang membuka Web ROI Editor)
       const obs = data.latest_observation;
       const obsKey = data.latest_frame_id || (obs ? obs.observation_id : "frame");
-      if (data.has_latest_frame) {
-        if (lastFrameObsId !== obsKey || !ui.cameraImg.classList.contains("loaded")) {
-          lastFrameObsId = obsKey;
-          ui.cameraImg.src = `/camera/latest.jpg?camera_id=${encodeURIComponent(data.camera_id)}&t=${Date.now()}`;
+      if (!roiEditor.active) {
+        if (data.has_latest_frame) {
+          if (lastFrameObsId !== obsKey || !ui.cameraImg.classList.contains("loaded")) {
+            lastFrameObsId = obsKey;
+            ui.cameraImg.src = `/camera/latest.jpg?camera_id=${encodeURIComponent(data.camera_id)}&t=${Date.now()}`;
+          }
+          ui.cameraImg.classList.add("loaded");
+          ui.cameraEmpty.hidden = true;
+        } else {
+          lastFrameObsId = null;
+          ui.cameraImg.classList.remove("loaded");
+          ui.cameraEmpty.hidden = false;
         }
-        ui.cameraImg.classList.add("loaded");
-        ui.cameraEmpty.hidden = true;
-      } else {
-        lastFrameObsId = null;
-        ui.cameraImg.classList.remove("loaded");
-        ui.cameraEmpty.hidden = false;
       }
 
       // Observasi terbaru
@@ -1054,9 +1199,12 @@
             `Auto-Detect ROI berhasil: ${body.slots.length} slot (${body.meta.rows_detected} baris, mode ${body.meta.mode}).`,
             true
           );
+        } else if (body.awaiting_roi) {
+          showAlert(body.message || "Frame diterima. Klik Edit ROI untuk menggambar kotak slot parkir.", true);
         } else {
           hideAlert();
         }
+        lastFrameObsId = null;
         await fetchDashboardState();
       } catch (err) {
         showAlert(`Proses unggah gagal: ${err.message}`);
@@ -1068,20 +1216,25 @@
     }
 
     async function triggerAutoRoi() {
-      if (lastState && lastState.is_cloud_hosted) {
+      if (roiEditor.active) exitRoiEditor(false);
+      const useLatestOnCloud = Boolean(lastState && lastState.is_cloud_hosted && lastState.has_latest_frame);
+      if (lastState && lastState.is_cloud_hosted && !lastState.has_latest_frame) {
         uploadMode = "auto_roi";
         ui.fileUploadInput.click();
         return;
       }
+      const prevLabel = ui.btnAutoRoi.textContent;
       ui.btnAutoRoi.disabled = true;
       ui.btnAutoRoi.textContent = "Mendeteksi ROI...";
       try {
-        const res = await fetch("/rois/auto", { method: "POST" });
+        const qs = useLatestOnCloud ? "?use_latest=true" : "";
+        const res = await fetch(`/rois/auto${qs}`, { method: "POST" });
         const body = await readJsonSafe(res);
         if (!res.ok) {
           throw new Error(body.detail || `HTTP ${res.status}`);
         }
         selectedSlot = null;
+        lastFrameObsId = null;
         showAlert(
           `Auto-Detect ROI berhasil: ${body.slots.length} slot (${body.meta.rows_detected} baris, mode ${body.meta.mode}).`,
           true
@@ -1091,7 +1244,477 @@
         showAlert(`Auto-Detect ROI gagal: ${err.message}`);
       } finally {
         ui.btnAutoRoi.disabled = false;
-        ui.btnAutoRoi.textContent = "Auto-Detect ROI";
+        ui.btnAutoRoi.textContent = prevLabel;
+      }
+    }
+
+    // --- Web ROI Editor interaktif (gambar manual, geser, resize, & Grid Cepat) ---
+    function cloneBoxes(boxes) {
+      return boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h }));
+    }
+
+    function pushRoiHistory() {
+      roiEditor.history.push(cloneBoxes(roiEditor.boxes));
+      if (roiEditor.history.length > 30) roiEditor.history.shift();
+      syncRoiToolbar();
+    }
+
+    function nextSlotId(existing) {
+      const used = new Set(existing.map(b => b.id.toUpperCase()));
+      for (let i = 1; i <= 99; i++) {
+        const cand = `A${String(i).padStart(2, "0")}`;
+        if (!used.has(cand)) return cand;
+      }
+      return `S${existing.length + 1}`;
+    }
+
+    function setRoiMode(mode) {
+      roiEditor.mode = mode;
+      const isGrid = mode === "grid";
+      ui.btnRoiModeDraw.setAttribute("aria-pressed", String(!isGrid));
+      ui.btnRoiModeGrid.setAttribute("aria-pressed", String(isGrid));
+      ui.roiGridOpts.hidden = !isGrid;
+      ui.roiHint.textContent = isGrid
+        ? "Seret 1 kotak besar melingkupi area parkir untuk membagi otomatis sesuai Baris x Kolom."
+        : "Seret di foto untuk membuat kotak slot. Klik kotak untuk geser atau ubah ukuran.";
+    }
+
+    function syncRoiToolbar() {
+      const sel = roiEditor.selectedIdx >= 0 ? roiEditor.boxes[roiEditor.selectedIdx] : null;
+      ui.roiSlotName.disabled = !sel;
+      ui.roiSlotName.value = sel ? sel.id : "";
+      ui.btnRoiDelete.disabled = !sel;
+      ui.btnRoiUndo.disabled = roiEditor.history.length === 0;
+      ui.btnRoiSave.textContent = `Simpan & Prediksi (${roiEditor.boxes.length})`;
+    }
+
+    function layoutRoiCanvas() {
+      if (!roiEditor.active) return;
+      const natW = ui.cameraImg.naturalWidth || 640;
+      const natH = ui.cameraImg.naturalHeight || 480;
+      roiEditor.natW = natW;
+      roiEditor.natH = natH;
+
+      const stageW = ui.cameraStage.clientWidth;
+      const stageH = ui.cameraStage.clientHeight;
+      if (!stageW || !stageH) return;
+
+      const stageRatio = stageW / stageH;
+      const imgRatio = natW / natH;
+      let renderW, renderH, offsetX, offsetY;
+      if (imgRatio > stageRatio) {
+        renderW = stageW;
+        renderH = stageW / imgRatio;
+        offsetX = 0;
+        offsetY = (stageH - renderH) / 2;
+      } else {
+        renderH = stageH;
+        renderW = stageH * imgRatio;
+        offsetX = (stageW - renderW) / 2;
+        offsetY = 0;
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      ui.roiCanvas.style.left = `${offsetX}px`;
+      ui.roiCanvas.style.top = `${offsetY}px`;
+      ui.roiCanvas.style.width = `${renderW}px`;
+      ui.roiCanvas.style.height = `${renderH}px`;
+      ui.roiCanvas.width = Math.max(1, Math.round(renderW * dpr));
+      ui.roiCanvas.height = Math.max(1, Math.round(renderH * dpr));
+      roiEditor.scaleX = natW / renderW;
+      roiEditor.scaleY = natH / renderH;
+      drawRoiCanvas();
+    }
+
+    function clampBox(b) {
+      const x = Math.max(0, Math.min(roiEditor.natW - 8, Math.round(b.x)));
+      const y = Math.max(0, Math.min(roiEditor.natH - 8, Math.round(b.y)));
+      const w = Math.max(8, Math.min(roiEditor.natW - x, Math.round(b.w)));
+      const h = Math.max(8, Math.min(roiEditor.natH - y, Math.round(b.h)));
+      return { id: b.id, x, y, w, h };
+    }
+
+    function computeGridBoxes(x1, y1, x2, y2, rows, cols) {
+      const gx = Math.min(x1, x2);
+      const gy = Math.min(y1, y2);
+      const gw = Math.abs(x2 - x1);
+      const gh = Math.abs(y2 - y1);
+      if (gw < 24 || gh < 24) return [];
+      const rowLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      const laneGap = rows > 1 ? gh * 0.08 : 0;
+      const cellW = gw / cols;
+      const cellH = (gh - laneGap * (rows - 1)) / rows;
+      const padX = cellW * 0.04;
+      const padY = cellH * 0.04;
+      const out = [];
+      for (let r = 0; r < rows; r++) {
+        const prefix = rowLetters[r % rowLetters.length];
+        const ry = gy + r * (cellH + laneGap);
+        for (let c = 0; c < cols; c++) {
+          const cx = gx + c * cellW;
+          out.push(clampBox({
+            id: `${prefix}${String(c + 1).padStart(2, "0")}`,
+            x: cx + padX,
+            y: ry + padY,
+            w: cellW - padX * 2,
+            h: cellH - padY * 2,
+          }));
+        }
+      }
+      return out;
+    }
+
+    function drawRoiCanvas() {
+      if (!roiEditor.active) return;
+      const canvas = ui.roiCanvas;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const sx = cw / roiEditor.natW;
+      const sy = ch / roiEditor.natH;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.font = `700 ${Math.round(12 * dpr)}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textBaseline = "top";
+
+      roiEditor.boxes.forEach((b, idx) => {
+        const isSel = idx === roiEditor.selectedIdx;
+        const rx = b.x * sx;
+        const ry = b.y * sy;
+        const rw = b.w * sx;
+        const rh = b.h * sy;
+
+        ctx.fillStyle = isSel ? "rgba(229, 169, 59, 0.24)" : "rgba(43, 182, 115, 0.16)";
+        ctx.fillRect(rx, ry, rw, rh);
+
+        ctx.lineWidth = (isSel ? 2.5 : 2) * dpr;
+        ctx.strokeStyle = isSel ? "#e5a93b" : "#2bb673";
+        ctx.strokeRect(rx, ry, rw, rh);
+
+        // Label ID slot kontras tinggi di sudut kiri atas
+        const label = b.id;
+        const pad = 4 * dpr;
+        const textW = ctx.measureText(label).width;
+        const tagW = Math.min(Math.max(rw, textW + pad * 2), textW + pad * 2.5);
+        const tagH = 18 * dpr;
+        ctx.fillStyle = isSel ? "#e5a93b" : "#1b1f26";
+        ctx.fillRect(rx, ry, tagW, tagH);
+        ctx.fillStyle = isSel ? "#181b20" : "#eef2f6";
+        ctx.fillText(label, rx + pad, ry + 3 * dpr);
+
+        // Handle resize di sudut kanan bawah untuk kotak terpilih
+        if (isSel) {
+          const hs = 11 * dpr;
+          ctx.fillStyle = "#e5a93b";
+          ctx.fillRect(rx + rw - hs, ry + rh - hs, hs, hs);
+          ctx.strokeStyle = "#181b20";
+          ctx.lineWidth = 1.5 * dpr;
+          ctx.strokeRect(rx + rw - hs, ry + rh - hs, hs, hs);
+        }
+      });
+
+      // Pratinjau saat menarik kotak baru / Grid Cepat
+      const d = roiEditor.drag;
+      if (d && (d.type === "draw" || d.type === "grid")) {
+        const x = Math.min(d.startX, d.curX) * sx;
+        const y = Math.min(d.startY, d.curY) * sy;
+        const w = Math.abs(d.curX - d.startX) * sx;
+        const h = Math.abs(d.curY - d.startY) * sy;
+
+        ctx.save();
+        ctx.setLineDash([6 * dpr, 4 * dpr]);
+        ctx.lineWidth = 2 * dpr;
+        ctx.strokeStyle = "#e5a93b";
+        ctx.fillStyle = "rgba(229, 169, 59, 0.14)";
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+
+        if (d.type === "grid") {
+          const rows = Math.max(1, Math.min(6, parseInt(ui.roiGridRows.value, 10) || 1));
+          const cols = Math.max(1, Math.min(12, parseInt(ui.roiGridCols.value, 10) || 6));
+          const preview = computeGridBoxes(d.startX, d.startY, d.curX, d.curY, rows, cols);
+          ctx.setLineDash([]);
+          ctx.lineWidth = 1.5 * dpr;
+          ctx.strokeStyle = "#7ce6b0";
+          preview.forEach(pb => {
+            ctx.strokeRect(pb.x * sx, pb.y * sy, pb.w * sx, pb.h * sy);
+            ctx.fillStyle = "#eef2f6";
+            ctx.fillText(pb.id, pb.x * sx + 3 * dpr, pb.y * sy + 3 * dpr);
+          });
+        }
+        ctx.restore();
+      }
+    }
+
+    function pointerToImageCoords(ev) {
+      const rect = ui.roiCanvas.getBoundingClientRect();
+      const px = (ev.clientX - rect.left) * roiEditor.scaleX;
+      const py = (ev.clientY - rect.top) * roiEditor.scaleY;
+      return {
+        x: Math.max(0, Math.min(roiEditor.natW, px)),
+        y: Math.max(0, Math.min(roiEditor.natH, py)),
+      };
+    }
+
+    function hitTestBox(pt) {
+      const handleTol = 16 * Math.max(roiEditor.scaleX, roiEditor.scaleY);
+      if (roiEditor.selectedIdx >= 0) {
+        const b = roiEditor.boxes[roiEditor.selectedIdx];
+        if (
+          b &&
+          Math.abs(pt.x - (b.x + b.w)) <= handleTol &&
+          Math.abs(pt.y - (b.y + b.h)) <= handleTol
+        ) {
+          return { idx: roiEditor.selectedIdx, part: "resize" };
+        }
+      }
+      for (let i = roiEditor.boxes.length - 1; i >= 0; i--) {
+        const b = roiEditor.boxes[i];
+        if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+          return { idx: i, part: "move" };
+        }
+      }
+      return null;
+    }
+
+    function onRoiPointerDown(ev) {
+      if (!roiEditor.active) return;
+      ev.preventDefault();
+      ui.roiCanvas.setPointerCapture(ev.pointerId);
+      const pt = pointerToImageCoords(ev);
+
+      if (roiEditor.mode === "grid") {
+        roiEditor.selectedIdx = -1;
+        roiEditor.drag = { type: "grid", startX: pt.x, startY: pt.y, curX: pt.x, curY: pt.y };
+        syncRoiToolbar();
+        drawRoiCanvas();
+        return;
+      }
+
+      const hit = hitTestBox(pt);
+      if (hit) {
+        roiEditor.selectedIdx = hit.idx;
+        pushRoiHistory();
+        roiEditor.drag = {
+          type: hit.part,
+          startX: pt.x,
+          startY: pt.y,
+          curX: pt.x,
+          curY: pt.y,
+          origBox: { ...roiEditor.boxes[hit.idx] },
+        };
+        syncRoiToolbar();
+        drawRoiCanvas();
+      } else {
+        roiEditor.selectedIdx = -1;
+        roiEditor.drag = { type: "draw", startX: pt.x, startY: pt.y, curX: pt.x, curY: pt.y };
+        syncRoiToolbar();
+        drawRoiCanvas();
+      }
+    }
+
+    function onRoiPointerMove(ev) {
+      if (!roiEditor.active) return;
+      const pt = pointerToImageCoords(ev);
+      const d = roiEditor.drag;
+      if (!d) {
+        const hit = roiEditor.mode === "draw" ? hitTestBox(pt) : null;
+        ui.roiCanvas.style.cursor = !hit ? "crosshair" : (hit.part === "resize" ? "nwse-resize" : "move");
+        return;
+      }
+      ev.preventDefault();
+      d.curX = pt.x;
+      d.curY = pt.y;
+      if (d.type === "move" && roiEditor.selectedIdx >= 0) {
+        const dx = pt.x - d.startX;
+        const dy = pt.y - d.startY;
+        roiEditor.boxes[roiEditor.selectedIdx] = clampBox({
+          ...d.origBox,
+          x: Math.max(0, Math.min(roiEditor.natW - d.origBox.w, d.origBox.x + dx)),
+          y: Math.max(0, Math.min(roiEditor.natH - d.origBox.h, d.origBox.y + dy)),
+        });
+      } else if (d.type === "resize" && roiEditor.selectedIdx >= 0) {
+        const nw = Math.max(14, d.origBox.w + (pt.x - d.startX));
+        const nh = Math.max(14, d.origBox.h + (pt.y - d.startY));
+        roiEditor.boxes[roiEditor.selectedIdx] = clampBox({
+          ...d.origBox,
+          w: nw,
+          h: nh,
+        });
+      }
+      drawRoiCanvas();
+    }
+
+    function onRoiPointerUp(ev) {
+      if (!roiEditor.active || !roiEditor.drag) return;
+      const d = roiEditor.drag;
+      roiEditor.drag = null;
+      if (ui.roiCanvas.hasPointerCapture(ev.pointerId)) {
+        ui.roiCanvas.releasePointerCapture(ev.pointerId);
+      }
+
+      if (d.type === "draw") {
+        const w = Math.abs(d.curX - d.startX);
+        const h = Math.abs(d.curY - d.startY);
+        if (w >= 14 && h >= 14) {
+          pushRoiHistory();
+          const newBox = clampBox({
+            id: nextSlotId(roiEditor.boxes),
+            x: Math.min(d.startX, d.curX),
+            y: Math.min(d.startY, d.curY),
+            w,
+            h,
+          });
+          roiEditor.boxes.push(newBox);
+          roiEditor.selectedIdx = roiEditor.boxes.length - 1;
+        }
+      } else if (d.type === "grid") {
+        const rows = Math.max(1, Math.min(6, parseInt(ui.roiGridRows.value, 10) || 1));
+        const cols = Math.max(1, Math.min(12, parseInt(ui.roiGridCols.value, 10) || 6));
+        const generated = computeGridBoxes(d.startX, d.startY, d.curX, d.curY, rows, cols);
+        if (generated.length > 0) {
+          pushRoiHistory();
+          roiEditor.boxes = generated;
+          roiEditor.selectedIdx = 0;
+          setRoiMode("draw");
+          showAlert(`Grid ${rows}x${cols} (${generated.length} slot) dibuat. Kamu bisa geser tiap kotak lalu klik Simpan & Prediksi.`, true);
+        }
+      }
+      syncRoiToolbar();
+      drawRoiCanvas();
+    }
+
+    async function enterRoiEditor() {
+      if (!lastState || !lastState.has_latest_frame) {
+        showAlert("Belum ada frame kamera untuk ditandai. Ambil frame ESP32-CAM atau unggah foto terlebih dahulu.", true);
+        return;
+      }
+
+      // Jeda sementara polling otomatis agar gambar tidak ter-refresh saat menggambar ROI
+      roiEditor.resumeAuto = Boolean(autoTimer);
+      roiEditor.resumeLive = Boolean(liveScanActive);
+      if (autoTimer) toggleAutoRefresh();
+      if (liveScanActive) toggleLiveScan();
+
+      roiEditor.active = true;
+      roiEditor.history = [];
+      roiEditor.selectedIdx = -1;
+      roiEditor.drag = null;
+      ui.btnEditRoi.setAttribute("aria-pressed", "true");
+      ui.btnEditRoi.textContent = "Edit ROI: Aktif";
+      ui.roiToolbar.hidden = false;
+      ui.roiCanvas.hidden = false;
+      setRoiMode("draw");
+
+      // Muat gambar mentah (tanpa kotak lama) agar kalibrasi bersih
+      const camId = lastState.camera_id || "CAM_01";
+      await new Promise((resolve) => {
+        const done = () => {
+          ui.cameraImg.removeEventListener("load", done);
+          ui.cameraImg.removeEventListener("error", done);
+          resolve();
+        };
+        ui.cameraImg.addEventListener("load", done);
+        ui.cameraImg.addEventListener("error", done);
+        ui.cameraImg.src = `/camera/latest.jpg?camera_id=${encodeURIComponent(camId)}&raw=true&t=${Date.now()}`;
+        ui.cameraImg.classList.add("loaded");
+        ui.cameraEmpty.hidden = true;
+      });
+
+      const natW = ui.cameraImg.naturalWidth || 640;
+      const natH = ui.cameraImg.naturalHeight || 480;
+      roiEditor.natW = natW;
+      roiEditor.natH = natH;
+
+      // Muat ROI aktif saat ini jika sudah ada
+      roiEditor.boxes = [];
+      try {
+        const res = await fetch(`/rois?camera_id=${encodeURIComponent(camId)}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          const srcW = (data.image_size && data.image_size[0]) || natW;
+          const srcH = (data.image_size && data.image_size[1]) || natH;
+          const fx = natW / srcW;
+          const fy = natH / srcH;
+          roiEditor.boxes = Object.entries(data.slots || {}).map(([sid, b]) =>
+            clampBox({ id: sid, x: b.x * fx, y: b.y * fy, w: b.w * fx, h: b.h * fy })
+          );
+        }
+      } catch {
+        roiEditor.boxes = [];
+      }
+
+      syncRoiToolbar();
+      layoutRoiCanvas();
+    }
+
+    function exitRoiEditor(reloadAnnotated = true) {
+      if (!roiEditor.active) return;
+      roiEditor.active = false;
+      roiEditor.drag = null;
+      ui.btnEditRoi.setAttribute("aria-pressed", "false");
+      ui.btnEditRoi.textContent = "Edit ROI";
+      ui.roiToolbar.hidden = true;
+      ui.roiCanvas.hidden = true;
+
+      if (reloadAnnotated) {
+        lastFrameObsId = null;
+        fetchDashboardState();
+      }
+      if (roiEditor.resumeAuto && !autoTimer) toggleAutoRefresh();
+      if (roiEditor.resumeLive && !liveScanActive) toggleLiveScan();
+      roiEditor.resumeAuto = false;
+      roiEditor.resumeLive = false;
+    }
+
+    async function saveRoiEditor() {
+      if (!roiEditor.boxes.length) {
+        showAlert("Minimal tandai 1 kotak slot parkir sebelum menyimpan.");
+        return;
+      }
+      const slotsObj = {};
+      for (const b of roiEditor.boxes) {
+        const key = (b.id || "").trim().toUpperCase();
+        if (!key) {
+          showAlert("Ada kotak slot yang belum memiliki nama ID.");
+          return;
+        }
+        if (slotsObj[key]) {
+          showAlert(`ID slot duplikat: ${key}. Ubah nama salah satu kotak sebelum menyimpan.`);
+          return;
+        }
+        slotsObj[key] = { x: b.x, y: b.y, w: b.w, h: b.h };
+      }
+
+      ui.btnRoiSave.disabled = true;
+      ui.btnRoiSave.textContent = "Menyimpan...";
+      try {
+        const camId = (lastState && lastState.camera_id) || "CAM_01";
+        const res = await fetch("/rois?repredict=true", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            camera_id: camId,
+            image_size: [roiEditor.natW, roiEditor.natH],
+            slots: slotsObj,
+          }),
+        });
+        const body = await readJsonSafe(res);
+        if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+        selectedSlot = null;
+        showAlert(
+          `ROI berhasil disimpan (${body.slots.length} slot)${body.observation ? " dan langsung diprediksi pada frame aktif" : ""}.`,
+          true
+        );
+        exitRoiEditor(true);
+      } catch (err) {
+        showAlert(`Gagal menyimpan ROI: ${err.message}`);
+      } finally {
+        ui.btnRoiSave.disabled = false;
+        syncRoiToolbar();
       }
     }
 
@@ -1158,6 +1781,50 @@
       const f = e.target.files && e.target.files[0];
       if (f) handleFileUpload(f);
     });
+    ui.btnEditRoi.addEventListener("click", () => {
+      if (roiEditor.active) exitRoiEditor(true);
+      else enterRoiEditor();
+    });
+    ui.btnRoiModeDraw.addEventListener("click", () => setRoiMode("draw"));
+    ui.btnRoiModeGrid.addEventListener("click", () => setRoiMode("grid"));
+    ui.roiSlotName.addEventListener("input", () => {
+      if (roiEditor.selectedIdx >= 0 && roiEditor.boxes[roiEditor.selectedIdx]) {
+        roiEditor.boxes[roiEditor.selectedIdx].id = ui.roiSlotName.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+        drawRoiCanvas();
+      }
+    });
+    ui.btnRoiDelete.addEventListener("click", () => {
+      if (roiEditor.selectedIdx < 0) return;
+      pushRoiHistory();
+      roiEditor.boxes.splice(roiEditor.selectedIdx, 1);
+      roiEditor.selectedIdx = Math.min(roiEditor.selectedIdx, roiEditor.boxes.length - 1);
+      syncRoiToolbar();
+      drawRoiCanvas();
+    });
+    ui.btnRoiUndo.addEventListener("click", () => {
+      if (!roiEditor.history.length) return;
+      roiEditor.boxes = roiEditor.history.pop();
+      roiEditor.selectedIdx = Math.min(roiEditor.selectedIdx, roiEditor.boxes.length - 1);
+      syncRoiToolbar();
+      drawRoiCanvas();
+    });
+    ui.btnRoiClear.addEventListener("click", () => {
+      if (!roiEditor.boxes.length) return;
+      pushRoiHistory();
+      roiEditor.boxes = [];
+      roiEditor.selectedIdx = -1;
+      syncRoiToolbar();
+      drawRoiCanvas();
+    });
+    ui.btnRoiCancel.addEventListener("click", () => exitRoiEditor(true));
+    ui.btnRoiSave.addEventListener("click", saveRoiEditor);
+
+    ui.roiCanvas.addEventListener("pointerdown", onRoiPointerDown);
+    ui.roiCanvas.addEventListener("pointermove", onRoiPointerMove);
+    ui.roiCanvas.addEventListener("pointerup", onRoiPointerUp);
+    ui.roiCanvas.addEventListener("pointercancel", onRoiPointerUp);
+    window.addEventListener("resize", layoutRoiCanvas);
+
     ui.btnAutoRoi.addEventListener("click", triggerAutoRoi);
     ui.btnRefresh.addEventListener("click", fetchDashboardState);
     ui.btnAuto.addEventListener("click", toggleAutoRefresh);
@@ -1168,7 +1835,22 @@
     ui.tabIr.addEventListener("click", () => setActiveTab("ir"));
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") hideAlert();
+      if (e.key === "Escape") {
+        if (roiEditor.active) exitRoiEditor(true);
+        else hideAlert();
+      } else if (roiEditor.active && (e.key === "Delete" || e.key === "Backspace")) {
+        if (document.activeElement !== ui.roiSlotName && document.activeElement !== ui.roiGridRows && document.activeElement !== ui.roiGridCols) {
+          if (roiEditor.selectedIdx >= 0) {
+            e.preventDefault();
+            ui.btnRoiDelete.click();
+          }
+        }
+      } else if (roiEditor.active && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        if (document.activeElement !== ui.roiSlotName) {
+          e.preventDefault();
+          ui.btnRoiUndo.click();
+        }
+      }
     });
 
     fetchDashboardState();
